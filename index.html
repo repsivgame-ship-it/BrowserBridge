@@ -9,7 +9,7 @@
 <div><button id="copy">Copy JSON</button><button id="save">Download request.json</button><button id="reset">Reset</button></div><p id="status" role="status"></p>
 <p><a href="https://github.com/repsivgame-ship-it/BrowserBridge/edit/main/jobs/request.json">Edit job in GitHub</a> · <a href="https://github.com/repsivgame-ship-it/BrowserBridge/actions">View runs and results</a> · <a href="https://github.com/repsivgame-ship-it/BrowserBridge">Documentation</a></p>
 <script>
-const specs={open:{url:'https://example.com/'},click:{selector:'#button'},fill:{selector:'#query',text:'public search'},press:{selector:'#query',key:'Enter'},scroll:{dy:500},back:{},forward:{},reload:{},screenshot:{},snapshot:{},new_tab:{},tab:{index:0},close_tab:{},wait:{ms:500},download:{selector:'a.download',name:'asset.glb'},assert_text:{text:'Expected text'}};
+const specs={open:{url:'https://example.com/'},click:{selector:'#button'},fill:{selector:'#query',text:'public search'},press:{selector:'#query',key:'Enter'},scroll:{dy:500},back:{},forward:{},reload:{},screenshot:{},snapshot:{},new_tab:{},tab:{index:0},close_tab:{},wait:{ms:500},download:{selector:'a.download',name:'asset.glb'},download_url:{url:'https://example.com/asset.glb',name:'asset.glb'},assert_text:{text:'Expected text'}};
 const $=id=>document.getElementById(id); const show=msg=>$('status').textContent=msg;
 const reset=()=>{$('job').value=JSON.stringify({id:'job-'+Date.now(),steps:[{action:'open',url:'https://example.com/'},{action:'screenshot'}]},null,2);show('')};
 for(const a of Object.keys(specs))$('action').add(new Option(a,a));
