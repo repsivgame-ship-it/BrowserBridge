@@ -1,0 +1,59 @@
+BROWSERBRIDGE – USER GUIDE (ENGLISH)
+===================================
+Updated: 2026-12-13
+Website: https://repsivgame-ship-it.github.io/BrowserBridge/
+Source: https://github.com/repsivgame-ship-it/BrowserBridge
+
+1. WHAT IS BROWSERBRIDGE?
+A Chromium browser runner using Playwright and GitHub Actions. AI assistants with GitHub write access can submit jobs from an ordinary chat. The website is a static JSON job editor, not a live browser, and does not submit workflows automatically.
+
+2. SETUP
+Fork the repository, enable Actions and grant your GitHub connector access to your fork. Optional Pages: Settings > Pages > Deploy from a branch > main > /(root).
+Editor links point to the upstream repository by default; use your own fork's job file and Actions page.
+Local alternative: pip install -r requirements.txt
+python -m playwright install chromium
+python bridge.py
+Custom job: python bridge.py --job my-job.json --out new-result
+
+3. JOB FORMAT
+Edit jobs/request.json on main. JSON with exactly id (unique, 1–60 letters, digits, underscores or hyphens) and steps (1–20 actions).
+Example:
+{"id":"example-001","steps":[{"action":"open","url":"https://example.com/"},{"action":"screenshot"}]}
+The bundled demo job uses https://demo.browserbridge.invalid/ to test clicks and downloads without an external site.
+
+4. COMMAND REFERENCE
+open: url (HTTPS, allowed domain)
+click: selector (Playwright locator) OR x,y (0–1364, 0–849)
+fill: selector,text (public, non-sensitive text)
+press: selector,key (Enter, Tab, Escape, ArrowDown, ArrowUp, ArrowLeft, ArrowRight, Space, Backspace)
+scroll: dy (-5000 to 5000)
+back, forward, reload, screenshot, snapshot: no extra fields
+new_tab, close_tab: no extra fields
+tab: index (0–4)
+wait: ms (0–3000)
+download: selector,name (allowed file extension, e.g. asset.glb)
+assert_text: text (checks visible page text)
+Click example: {"action":"click","selector":"#search"}
+Download example: {"action":"download","selector":"a.download","name":"model.glb"}
+Selectors are illustrative; use selectors from the actual page. Extra fields and arbitrary JavaScript execution are not supported.
+
+5. AI ASSISTANT INTEGRATION (GITHUB CONNECTOR)
+a) Verify an authorized repository. Use fetch_file on jobs/request.json and retain its current blob SHA.
+b) Use update_file with the new job, blob SHA and commit message. Retain the returned commit SHA.
+c) Use fetch_commit_workflow_runs with repo_full_name, commit_sha and event="push". If no run appears, check again or manually select Actions > BrowserBridge > Run workflow.
+d) Use fetch_workflow_run_jobs with run_id and fetch_workflow_job_logs with job_id. Read the BROWSERBRIDGE_RESULT line for status, errors, URL, text preview, visible controls, tabs and screenshot filename.
+e) Use fetch_workflow_run_artifacts with run_id, then download_workflow_artifact with artifact_id for browserbridge-result. Alternatively link the user to the verified run or artifact page.
+f) Inspect results. For a follow-up, replay previous steps with a fresh job ID and append new steps (max 20). There is no persistent browser session, and dynamic pages may change during replay.
+Do not report success without evidence from logs or artifacts. A file reference is not necessarily a visible image in the chat; open the screenshot itself if the environment supports it.
+
+6. OUTPUT
+result.json: full report; step-01.png etc.: screenshots; step-01.json etc.: page snapshots; files/ and assets.zip with manifest for successful downloads. Results are published as browserbridge-result with one-day retention. Artifact downloads may require GitHub sign-in. No automatic transfer to other repositories.
+
+7. LIMITS AND PRIVACY
+Up to 20 steps, 5 tabs, 5 downloads and 100 MiB total saved downloads (size checked after retrieval). Workflow timeout: 10 minutes. Allowed domains are listed in sources.json; page resources and redirects must also pass the domain check. GET/HEAD only; WebSockets blocked. No account logins, CAPTCHA bypass, protected downloads, arbitrary code or write requests to websites. Many modern websites require additional domains or POST and may fail. Verify source and asset license. Public job files, commit history, logs and screenshots may be visible to others. Never submit personal data, credentials, tokens, private URLs or signed download URLs. Use a private fork for non-public jobs and still avoid credentials.
+The code is MIT-licensed; assets retain their own licenses. The integrated demo test passed; external website compatibility is not guaranteed.
+
+8. RELATED TOOL
+ZipLink bundles direct HTTPS download URLs into one shareable link and builds an archive in the user's browser:
+https://github.com/repsivgame-ship-it/ZipLink
+https://repsivgame-ship-it.github.io/ZipLink/
