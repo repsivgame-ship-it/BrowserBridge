@@ -43,3 +43,7 @@ Enable Settings → Pages → Deploy from a branch → main → /(root) → Save
 - [Deutsch – Info_DE.txt](Info_DE.txt)
 - [English – Info_EN.txt](Info_EN.txt)
 
+
+## Direct file downloads (new)
+
+Use `{"action":"download_url","url":"https://example.com/asset.glb","name":"asset.glb"}` with a real, authorized public direct file URL on an allowed domain. A separate HTTP GET without browser cookies checks redirect targets, rejects HTML responses, enforces the byte budget while streaming and checks GLB header/length. Click-based downloads remain available. Snapshots now capture up to 200 controls, prioritizing the main content. Open a page first for a meaningful screenshot.
