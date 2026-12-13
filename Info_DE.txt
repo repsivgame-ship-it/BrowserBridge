@@ -57,3 +57,6 @@ Der Code ist MIT-lizenziert; heruntergeladene Inhalte haben eigene Lizenzen. Der
 ZipLink bündelt direkte HTTPS-Downloadlinks als teilbaren Link und erzeugt ZIPs im Browser des Nutzers:
 https://github.com/repsivgame-ship-it/ZipLink
 https://repsivgame-ship-it.github.io/ZipLink/
+
+9. ERGÄNZUNG: DIREKTE DOWNLOADS
+Neu: {"action":"download_url","url":"https://example.com/asset.glb","name":"asset.glb"}. Verwende eine echte öffentliche direkte Datei-URL von einer zugelassenen Domain. Der Download nutzt einen separaten HTTP-GET-Abruf ohne Browser-Cookies; Weiterleitungen werden geprüft, HTML-Antworten abgelehnt, die Größe während des Abrufs begrenzt und GLB-Kopf/Länge geprüft. Keine geschützten URLs. Der Klick-Download bleibt verfügbar. Die Erfassung der Bedienelemente umfasst jetzt bis zu 200 Elemente mit Priorität für den Hauptinhalt. Der Browser muss vorher eine Seite öffnen, wenn ein aussagekräftiger Screenshot gewünscht ist.
