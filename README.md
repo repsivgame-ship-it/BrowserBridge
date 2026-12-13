@@ -33,3 +33,7 @@ The runner takes a screenshot and a page snapshot after each step; snapshots con
 5. For a follow-up, replay previous steps with new steps appended. Jobs use a fresh browser; replay is not a persistent session and can diverge on dynamic pages. Screenshots are artifacts, not guaranteed directly viewable inside every chat connector. A user can download them from the run page.
 
 The public repository is a software project and demonstration, not an unrestricted public browsing service. Only authorized repository writers can trigger runs. No secret inputs or credentials required. GitHub Actions availability and quotas apply. MIT license for the code; downloaded assets retain their own licenses.
+
+## Optional GitHub Pages editor
+
+Enable Settings → Pages → Deploy from a branch → main → /(root) → Save. The static index.html provides a visual job builder, clipboard copy and JSON export. It does not expose a token or directly trigger workflows. Commit the generated JSON to jobs/request.json in your own repository to run it. Fork users should use their own repository's job and Actions pages; the default UI links point to the upstream demonstration repository.
