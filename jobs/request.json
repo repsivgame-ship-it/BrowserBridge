@@ -1,38 +1,17 @@
 {
-  "id": "smoke-v1",
+  "id": "falkenried-assets-20261213-01",
   "steps": [
     {
       "action": "open",
-      "url": "https://demo.browserbridge.invalid/"
+      "url": "https://github.com/memoriesrohit/avatar-studio/blob/main/models/noah.glb"
     },
     {
-      "action": "fill",
-      "selector": "#query",
-      "text": "3D model"
-    },
-    {
-      "action": "click",
-      "selector": "#search"
-    },
-    {
-      "action": "assert_text",
-      "text": "Search: 3D model"
-    },
-    {
-      "action": "scroll",
-      "dy": 500
-    },
-    {
-      "action": "screenshot"
+      "action": "snapshot"
     },
     {
       "action": "download",
-      "selector": "#download",
-      "name": "demo.txt"
-    },
-    {
-      "action": "assert_text",
-      "text": "Search: 3D model"
+      "selector": "[aria-label=\"Download raw file\"], [data-testid=\"raw-download-button\"], a[download]",
+      "name": "teacher-noah.glb"
     }
   ]
 }
