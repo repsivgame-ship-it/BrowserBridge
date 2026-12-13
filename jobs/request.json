@@ -1,17 +1,59 @@
 {
-  "id": "falkenried-assets-20261213-01",
+  "id": "integration-20261213",
   "steps": [
     {
       "action": "open",
-      "url": "https://github.com/memoriesrohit/avatar-studio/blob/main/models/noah.glb"
+      "url": "https://example.com/"
     },
     {
-      "action": "snapshot"
+      "action": "assert_text",
+      "text": "Example Domain"
     },
     {
-      "action": "download",
-      "selector": "[aria-label=\"Download raw file\"], [data-testid=\"raw-download-button\"], a[download]",
-      "name": "teacher-noah.glb"
+      "action": "open",
+      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/"
+    },
+    {
+      "action": "assert_text",
+      "text": "BrowserBridge"
+    },
+    {
+      "action": "click",
+      "selector": "#add"
+    },
+    {
+      "action": "assert_text",
+      "text": "Step added"
+    },
+    {
+      "action": "scroll",
+      "dy": 500
+    },
+    {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/repsivgame-ship-it/BrowserBridge/main/Info_EN.txt",
+      "name": "Info_EN.txt"
+    },
+    {
+      "action": "screenshot"
+    },
+    {
+      "action": "new_tab"
+    },
+    {
+      "action": "open",
+      "url": "https://example.com/"
+    },
+    {
+      "action": "tab",
+      "index": 0
+    },
+    {
+      "action": "close_tab"
+    },
+    {
+      "action": "assert_text",
+      "text": "Example Domain"
     }
   ]
 }
