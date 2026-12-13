@@ -12,7 +12,7 @@ DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge dem
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
 <label for=query>Search</label> <input id=query> <button id=search>Search</button>
 <p id=result>Ready</p><a id=download href="#" download="demo.txt">Download demo file</a>
-<script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset\n'],{type:'text/plain'}));</script></body></html>"""
+<script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset'],{type:'text/plain'}));</script></body></html>"""
 
 def allowed(url):
     try:
