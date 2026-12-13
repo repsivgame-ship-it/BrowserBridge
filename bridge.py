@@ -1,12 +1,12 @@
 """BrowserBridge: bounded, read-only browser jobs for public web content."""
-import argparse, hashlib, json, pathlib, re, urllib.parse, zipfile
+import argparse, hashlib, json, pathlib, re, urllib.parse, urllib.request, zipfile
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent
 CONFIG = json.loads((ROOT / "sources.json").read_text())
 DEMO = "https://demo.browserbridge.invalid/"
 MAX_BYTES = min(CONFIG["max_download_bytes"], 100 * 1024 * 1024)
-ACTIONS = {"open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","assert_text"}
+ACTIONS = {"open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
 EXTS = {".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt"}
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
@@ -37,18 +37,18 @@ def validate(job):
         if not isinstance(s,dict) or s.get("action") not in ACTIONS:
             raise ValueError("Invalid action")
         a=s["action"]
-        required={"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"assert_text":{"text"}}.get(a,set())
+        required={"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"}}.get(a,set())
         if a=="click":
             required={"selector"} if "selector" in s else {"x","y"}
         if set(s)!={"action"}|required: raise ValueError("Unexpected step fields")
         for k in ("selector","text","key"):
             if k in s and (not isinstance(s[k],str) or not 1<=len(s[k])<=500):
                 raise ValueError("Invalid "+k)
-        if a=="open": checked_url(s["url"])
+        if a in ("open","download_url"): checked_url(s["url"])
         if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
         for k,lo,hi in (("x",0,1364),("y",0,849),("dy",-5000,5000),("ms",0,3000),("index",0,4)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
-        if a=="download" and (not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]) or pathlib.Path(s["name"]).suffix.lower() not in EXTS):
+        if a in ("download","download_url") and (not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]) or pathlib.Path(s["name"]).suffix.lower() not in EXTS):
             raise ValueError("Invalid download name")
     return job
 
@@ -68,11 +68,45 @@ def route_request(route):
     else:
         route.continue_()
 
+class CheckedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        checked_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+def direct_download(url, target, remaining):
+    checked_url(url)
+    opener = urllib.request.build_opener(CheckedRedirect())
+    request = urllib.request.Request(url, headers={"User-Agent":"BrowserBridge/1.1","Accept-Encoding":"identity"})
+    size=0; digest=hashlib.sha256()
+    try:
+        with opener.open(request,timeout=20) as response:
+            checked_url(response.geturl())
+            if response.headers.get_content_type() in ("text/html","application/xhtml+xml"):
+                raise ValueError("HTML page instead of file")
+            hint=response.headers.get("Content-Length")
+            if hint and int(hint)>remaining: raise ValueError("Download size limit")
+            with target.open("xb") as f:
+                while True:
+                    chunk=response.read(min(65536,remaining-size+1))
+                    if not chunk: break
+                    size+=len(chunk)
+                    if size>remaining: raise ValueError("Download size limit")
+                    digest.update(chunk); f.write(chunk)
+            if not size: raise ValueError("Empty download")
+            if target.suffix.lower()==".glb":
+                with target.open("rb") as f: header=f.read(12)
+                if len(header)!=12 or header[:4]!=b"glTF" or int.from_bytes(header[8:12],"little")!=size:
+                    raise ValueError("Invalid GLB header or length")
+            return size,digest.hexdigest(),response.geturl()
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
 def snapshot(page, ctx, out, number):
     page.wait_for_timeout(350)
     if page.url!="about:blank": checked_url(page.url)
     text=page.locator("body").inner_text(timeout=5000)[:12000]
-    controls=page.locator("a[href],button,input,select,textarea,[role=button]").evaluate_all("""els => els.filter(e=>e.getBoundingClientRect().width>0).slice(0,100).map(e=>({tag:e.tagName,id:e.id,text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').slice(0,160),href:e.getAttribute('href'),type:e.getAttribute('type')}))""")
+    controls=page.locator("a[href],button,input,select,textarea,[role=button]").evaluate_all("""els => els.filter(e=>e.getBoundingClientRect().width>0).sort((a,b)=>Number(!!b.closest('main,[role=main]'))-Number(!!a.closest('main,[role=main]'))).slice(0,200).map(e=>({tag:e.tagName,id:e.id,text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').slice(0,160),href:e.getAttribute('href'),type:e.getAttribute('type'),aria_label:e.getAttribute('aria-label'),testid:e.getAttribute('data-testid')}))""")
     shot=f"step-{number:02d}.png"
     page.screenshot(path=str(out/shot),timeout=12000,animations="disabled")
     state={"url":page.url,"title":page.title()[:300],"text":text,"controls":controls,"tabs":[p.url for p in ctx.pages],"screenshot":shot}
@@ -93,7 +127,9 @@ def run(job,out):
             for i,s in enumerate(job["steps"],1):
                 a=s["action"]
                 try:
-                    if a=="open": page.goto(s["url"],wait_until="domcontentloaded")
+                    if a=="open":
+                        response=page.goto(s["url"],wait_until="domcontentloaded")
+                        if response and response.status>=400: raise ValueError("HTTP "+str(response.status))
                     elif a=="click":
                         if "selector" in s: page.locator(s["selector"]).click()
                         else: page.mouse.click(s["x"],s["y"])
@@ -112,7 +148,13 @@ def run(job,out):
                         page.close(); page=ctx.pages[-1]
                     elif a=="wait": page.wait_for_timeout(s["ms"])
                     elif a=="assert_text":
-                        if s["text"] not in page.locator("body").inner_text(): raise ValueError("Expected text missing")
+                        page.get_by_text(s["text"],exact=False).first.wait_for(state="visible",timeout=12000)
+                    elif a=="download_url":
+                        if len(manifest)>=5 or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
+                        folder=out/"files"; folder.mkdir(exist_ok=True)
+                        size,digest,final_url=direct_download(s["url"],folder/s["name"],MAX_BYTES-total)
+                        total+=size
+                        manifest.append({"name":s["name"],"url":final_url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     elif a=="download":
                         if len(manifest)>=5 or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         with page.expect_download(timeout=20000) as info:
