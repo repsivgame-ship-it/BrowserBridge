@@ -1,0 +1,59 @@
+BROWSERBRIDGE – ANLEITUNG (DEUTSCH)
+=================================
+Stand: 13.12.2026
+Website: https://repsivgame-ship-it.github.io/BrowserBridge/
+Quellcode: https://github.com/repsivgame-ship-it/BrowserBridge
+
+1. WAS IST BROWSERBRIDGE?
+Ein Chromium-Browser, der über Playwright und GitHub Actions Aufträge ausführt. KI-Assistenten mit GitHub-Schreibzugriff können ihn auch aus dem normalen Chat bedienen. Die Website ist ein statischer Auftragseditor, kein Live-Browser. Sie erstellt JSON, startet aber nicht selbst den Workflow.
+
+2. EINRICHTUNG
+Eigenen Fork erstellen, Actions aktivieren und dem verwendeten GitHub-Connector Zugriff auf den Fork gewähren. Optional Pages aktivieren: Settings > Pages > Deploy from a branch > main > /(root).
+Die Links im mitgelieferten Editor zeigen standardmäßig auf das Originalrepository; bei einem Fork dessen eigene Auftragsdatei verwenden.
+Alternativ lokal: pip install -r requirements.txt
+python -m playwright install chromium
+python bridge.py
+Für einen eigenen Auftrag: python bridge.py --job mein-job.json --out neues-ergebnis
+
+3. AUFTRAGSFORMAT
+Datei: jobs/request.json auf main. JSON mit genau id (eindeutig, 1–60 Buchstaben/Ziffern/Unterstriche/Bindestriche) und steps (1–20 Schritte).
+Beispiel für einen öffentlichen Website-Aufruf:
+{"id":"example-001","steps":[{"action":"open","url":"https://example.com/"},{"action":"screenshot"}]}
+Zum integrierten Klick- und Download-Test siehe jobs/request.json im ursprünglichen Demo-Stand mit https://demo.browserbridge.invalid/.
+
+4. BEFEHLSREFERENZ
+open: url (HTTPS, zulässige Domain)
+click: selector (Playwright-Locator) ODER x,y (0–1364, 0–849)
+fill: selector,text (öffentliche, nicht vertrauliche Eingabe)
+press: selector,key (Enter, Tab, Escape, ArrowDown, ArrowUp, ArrowLeft, ArrowRight, Space, Backspace)
+scroll: dy (-5000 bis 5000)
+back, forward, reload, screenshot, snapshot: keine weiteren Felder
+new_tab, close_tab: keine weiteren Felder
+tab: index (0–4)
+wait: ms (0–3000)
+download: selector,name (Dateiname mit erlaubter Endung, z.B. asset.glb)
+assert_text: text (prüft sichtbaren Seiteninhalt)
+Beispiel Klick: {"action":"click","selector":"#search"}
+Beispiel Download: {"action":"download","selector":"a.download","name":"model.glb"}
+Selektoren sind Beispiele und müssen zur echten Seite passen. Keine beliebigen zusätzlichen Felder oder JavaScript-Ausführung.
+
+5. BEDIENUNG DURCH KI-ASSISTENTEN (GITHUB-CONNECTOR)
+a) Eigenes bzw. autorisiertes Repository prüfen. fetch_file für jobs/request.json aufrufen und aktuellen Blob-SHA holen.
+b) update_file mit neuem Job, aktuellem SHA und Commit-Nachricht aufrufen. Commit-SHA aus Ergebnis merken.
+c) fetch_commit_workflow_runs mit repo_full_name, commit_sha und event="push" aufrufen. Falls kein Run sichtbar ist, Status erneut prüfen oder über Actions > BrowserBridge > Run workflow manuell starten.
+d) fetch_workflow_run_jobs mit run_id, danach fetch_workflow_job_logs mit job_id. Die Zeile BROWSERBRIDGE_RESULT enthält Erfolg/Fehler und Seitenzustand (Textvorschau, sichtbare Controls, URL, Tabs, Screenshot-Dateiname).
+e) fetch_workflow_run_artifacts mit run_id; download_workflow_artifact mit artifact_id für browserbridge-result. Alternativ dem Nutzer die verifizierte Run-/Artefaktseite verlinken.
+f) Ergebnis prüfen. Bei weiterem Schritt bisherigen Ablauf mit neuer Job-ID erneut abspielen und Schritte ergänzen (max. 20). Keine dauerhaft offene Sitzung; dynamische Webseiten können sich beim Replay ändern.
+Keine Erfolge behaupten, solange sie nicht aus Logs/Artefakten hervorgehen. Ein Dateiverweis ist nicht automatisch ein im Chat sichtbares Bild; Screenshot-Dateien wirklich öffnen, sofern die Umgebung das unterstützt.
+
+6. ERGEBNISSE
+result.json: vollständiges Protokoll; step-01.png usw.: Screenshots; step-01.json usw.: Seitenzustände; files/ und assets.zip mit Manifest bei erfolgreichen Downloads. Der Workflow lädt Ergebnisse als browserbridge-result hoch, Aufbewahrung 1 Tag. GitHub-Login kann für den Artefaktdownload nötig sein. Keine automatischen Übertragungen in andere Repositories.
+
+7. GRENZEN UND DATENSCHUTZ
+Max. 20 Schritte, 5 Tabs, 5 Downloads, insgesamt höchstens 100 MiB gespeicherte Downloads (Größenprüfung nach Abruf). Workflow-Timeout 10 Minuten. Quellenliste: sources.json; auch Ressourcen und Weiterleitungen müssen die Domainprüfung erfüllen. Nur GET/HEAD; WebSockets blockiert. Keine Kontologins, CAPTCHAs umgehen, geschützte Dateien, willkürlicher Code oder schreibende Webanfragen. Viele moderne Websites benötigen zusätzliche Domains oder POST und funktionieren deshalb nicht. Quellen und Lizenzen prüfen. Aufträge, Commit-Historie, Logs und Screenshots im öffentlichen Repository können öffentlich sein. Niemals personenbezogene Daten, Zugangsdaten, Tokens oder private/signierte URLs hineinschreiben. Für eigene nicht öffentliche Aufträge privaten Fork nutzen und weiterhin keine Zugangsdaten eingeben.
+Der Code ist MIT-lizenziert; heruntergeladene Inhalte haben eigene Lizenzen. Der integrierte Demo-Test ist bestanden; daraus folgt keine Garantie für externe Websites.
+
+8. VERWANDTES TOOL
+ZipLink bündelt direkte HTTPS-Downloadlinks als teilbaren Link und erzeugt ZIPs im Browser des Nutzers:
+https://github.com/repsivgame-ship-it/ZipLink
+https://repsivgame-ship-it.github.io/ZipLink/
