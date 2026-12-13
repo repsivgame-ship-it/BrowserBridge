@@ -37,3 +37,9 @@ The public repository is a software project and demonstration, not an unrestrict
 ## Optional GitHub Pages editor
 
 Enable Settings → Pages → Deploy from a branch → main → /(root) → Save. The static index.html provides a visual job builder, clipboard copy and JSON export. It does not expose a token or directly trigger workflows. Commit the generated JSON to jobs/request.json in your own repository to run it. Fork users should use their own repository's job and Actions pages; the default UI links point to the upstream demonstration repository.
+
+## Documentation / Anleitungen
+
+- [Deutsch – Info_DE.txt](Info_DE.txt)
+- [English – Info_EN.txt](Info_EN.txt)
+
