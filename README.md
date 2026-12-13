@@ -6,7 +6,7 @@ Open-source, job-based browser automation for AI assistants using GitHub Actions
 
 Fork this repo or run locally: `pip install -r requirements.txt`, `python -m playwright install chromium`, then `python bridge.py`. On GitHub, edit jobs/request.json on main or start Actions → BrowserBridge → Run workflow.
 
-**Public repository warning:** job inputs, logs, screenshots and artifacts can be public. Never submit passwords, tokens, private URLs, personal data or signed download URLs. Use a private fork for non-public work, but even there this version is intended for public, read-only sites, not account logins.
+**Public repository warning:** job inputs, logs, screenshots and artifacts can be public. Never submit passwords, tokens, private URLs, personal data or signed download URLs. Use a separate private copy (not a fork) for non-public work, but even there this version is intended for public, read-only sites, not account logins.
 
 ## Job protocol
 
