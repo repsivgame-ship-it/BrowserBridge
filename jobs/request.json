@@ -1,5 +1,5 @@
 {
-  "id": "integration-20261213",
+  "id": "integration-20261213-v2",
   "steps": [
     {
       "action": "open",
@@ -7,7 +7,7 @@
     },
     {
       "action": "assert_text",
-      "text": "Example Domain"
+      "text": "documentation examples"
     },
     {
       "action": "open",
@@ -35,6 +35,11 @@
       "name": "Info_EN.txt"
     },
     {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Box/glTF-Binary/Box.glb",
+      "name": "Box.glb"
+    },
+    {
       "action": "screenshot"
     },
     {
@@ -53,7 +58,7 @@
     },
     {
       "action": "assert_text",
-      "text": "Example Domain"
+      "text": "documentation examples"
     }
   ]
 }
