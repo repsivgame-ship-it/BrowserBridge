@@ -1,0 +1,15 @@
+{
+  "allowed_domains": [
+    "example.com",
+    "polyhaven.com",
+    "polyhaven.org",
+    "ambientcg.com",
+    "kenney.nl",
+    "opengameart.org",
+    "sketchfab.com",
+    "sketchfabusercontent.com",
+    "githubusercontent.com",
+    "github.com"
+  ],
+  "max_download_bytes": 104857600
+}

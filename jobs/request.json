@@ -1,0 +1,38 @@
+{
+  "id": "smoke-v1",
+  "steps": [
+    {
+      "action": "open",
+      "url": "https://demo.browserbridge.invalid/"
+    },
+    {
+      "action": "fill",
+      "selector": "#query",
+      "text": "3D model"
+    },
+    {
+      "action": "click",
+      "selector": "#search"
+    },
+    {
+      "action": "assert_text",
+      "text": "Search: 3D model"
+    },
+    {
+      "action": "scroll",
+      "dy": 500
+    },
+    {
+      "action": "screenshot"
+    },
+    {
+      "action": "download",
+      "selector": "#download",
+      "name": "demo.txt"
+    },
+    {
+      "action": "assert_text",
+      "text": "Search: 3D model"
+    }
+  ]
+}

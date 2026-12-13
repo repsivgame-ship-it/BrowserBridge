@@ -1,0 +1,35 @@
+name: BrowserBridge
+on:
+  push:
+    branches: [main]
+    paths: ['jobs/request.json', 'bridge.py', 'test_bridge.py', 'requirements.txt', 'sources.json', '.github/workflows/browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Validate code
+        run: python -m unittest -v
+      - name: Execute job
+        run: python bridge.py
+      - name: Publish result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browserbridge-result
+          path: result/
+          if-no-files-found: warn
+          retention-days: 1
