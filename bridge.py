@@ -11,8 +11,8 @@ EXTS = {".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
 <label for=query>Search</label> <input id=query> <button id=search>Search</button>
-<p id=result>Ready</p><a id=download href="/demo.txt" download>Download demo file</a>
-<script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value;</script></body></html>"""
+<p id=result>Ready</p><a id=download href="#" download="demo.txt">Download demo file</a>
+<script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset\n'],{type:'text/plain'}));</script></body></html>"""
 
 def allowed(url):
     try:
@@ -118,7 +118,8 @@ def run(job,out):
                         with page.expect_download(timeout=20000) as info:
                             page.locator(s["selector"]).click()
                         dl=info.value
-                        checked_url(dl.url)
+                        if not (page.url == DEMO and dl.url.startswith('blob:https://demo.browserbridge.invalid/')):
+                            checked_url(dl.url)
                         source=dl.path()
                         size=source.stat().st_size
                         if total+size>MAX_BYTES: raise ValueError("Download size limit")
