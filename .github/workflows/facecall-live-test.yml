@@ -16,10 +16,16 @@ jobs:
           python - <<'PY'
           import json, urllib.request, time, concurrent.futures
           models=['google/gemma-4-26b-a4b-it:free','kilo-auto/free','meta/muse-ember-1.1:free','upstage/solar-mini-4-5-free','z-ai/glm-5:free']
+          try:
+              with urllib.request.urlopen('https://ai-gateway.kilo.ai/api/v1/models',timeout=10) as res: catalog=json.load(res)['data']
+              free=[x['id'] for x in catalog if x.get('pricing') and str(x['pricing'].get('prompt')) in ['0','0.0'] and str(x['pricing'].get('completion')) in ['0','0.0'] and not x['id'].startswith('nvidia/')]
+              print('FACECALL_FREE '+json.dumps(free),flush=True)
+              models=list(dict.fromkeys(['upstage/solar-mini-4-5-free']+free))[:10]
+          except Exception as e: print('CATALOG_ERROR '+str(e),flush=True)
           def attempt(model):
               start=time.monotonic()
               try:
-                  body=json.dumps({'model':model,'messages':[{'role':'system','content':'Du bist Mira. Antworte in einem kurzen deutschen Satz mit acht bis achtzehn Wörtern.'},{'role':'user','content':'Hallo Mira, wie geht es dir?'}],'max_tokens':85,'temperature':0.65}).encode()
+                  body=json.dumps({'model':model,'messages':[{'role':'system','content':'Du bist Mira. Antworte in einem kurzen deutschen Satz mit acht bis achtzehn Wörtern.'},{'role':'user','content':'Hallo Mira, wie geht es dir?'}],'max_tokens':160,'temperature':0.65}).encode()
                   req=urllib.request.Request('https://ai-gateway.kilo.ai/api/v1/chat/completions',data=body,headers={'Content-Type':'application/json','User-Agent':'Facecall smoke test'},method='POST')
                   with urllib.request.urlopen(req,timeout=12) as res: data=json.load(res)
                   answer=data['choices'][0]['message']['content']
