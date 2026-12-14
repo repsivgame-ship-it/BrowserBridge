@@ -1,10 +1,17 @@
 {
-  "id": "city-drone-melbourne-retry-20261214",
+  "id": "city-drone-mesh-probe-03",
   "steps": [
     {
       "action": "download_url",
-      "url": "https://tiles.terria.io/3d-tiles/photomesh/melbourne/tileset.json",
-      "name": "melbourne-tileset.json"
+      "url": "https://tiles.arcgis.com/tiles/V6ZHFr6zdgNZuVG0/arcgis/rest/services/Utrecht_3D_Tiles_Integrated_Mesh/3DTilesServer/tileset.json",
+      "name": "utrecht.json",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://soest.virtualcitymap.de/datasource-data/HOSTING-Soest/3D-Mesh_2023/tileset.json",
+      "name": "soest.json",
+      "optional": true
     }
   ]
 }
