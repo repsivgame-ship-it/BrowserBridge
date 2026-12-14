@@ -1,16 +1,10 @@
 {
-  "id": "historienfilm-download-test",
+  "id": "historienfilm-props-20261214",
   "steps": [
     {
-      "action": "open",
-      "url": "https://sketchfab.com/3d-models/hitler-mixamo-rig-5083ab5553744d3a89b8375b7ce995a3"
-    },
-    {
-      "action": "click",
-      "selector": "button:has-text('Download 3D Model')"
-    },
-    {
-      "action": "snapshot"
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AntiqueCamera/glTF-Binary/AntiqueCamera.glb",
+      "name": "AntiqueCamera.glb"
     }
   ]
 }
