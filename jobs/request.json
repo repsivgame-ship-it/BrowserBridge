@@ -1,16 +1,46 @@
 {
-  "id": "city-drone-mesh-probe-03",
+  "id": "palm-bay-external-assets-01",
   "steps": [
     {
       "action": "download_url",
-      "url": "https://tiles.arcgis.com/tiles/V6ZHFr6zdgNZuVG0/arcgis/rest/services/Utrecht_3D_Tiles_Integrated_Mesh/3DTilesServer/tileset.json",
-      "name": "utrecht.json",
+      "url": "https://lowpoly.download/downloads/lowpoly-free-pack.zip",
+      "name": "lowpoly-free-pack.zip",
       "optional": true
     },
     {
       "action": "download_url",
-      "url": "https://soest.virtualcitymap.de/datasource-data/HOSTING-Soest/3D-Mesh_2023/tileset.json",
-      "name": "soest.json",
+      "url": "https://c--19060ffc-e1ec-47e5-b7d5-7d3ee0f59d28-prod.lovable.cloud/storage/v1/object/sign/assets/756af2da-5757-47b7-8bee-4beacc8564bf/c6760789-fc31-46db-befc-351fe152aa27/builds/8bd954e9-0a60-4e4d-aac5-11d75fbb6a99/model.glb?revision=2026-12-12T13%3A21%3A40.734203%2B00%3A00&token=eyJraWQiOiJhOWFiZDM2YS02ZDRhLTRiZjEtYTE0Yi1iMmI1MzhiOTNjNDIiLCJhbGciOiJIUzUxMiJ9.eyJ1cmwiOiJhc3NldHMvNzU2YWYyZGEtNTc1Ny00N2I3LThiZWUtNGJlYWNjODU2NGJmL2M2NzYwNzg5LWZjMzEtNDZkYi1iZWZjLTM1MWZlMTUyYWEyNy9idWlsZHMvOGJkOTU0ZTktMGE2MC00ZTRkLWFhYzUtMTFkNzVmYmI2YTk5L21vZGVsLmdsYiIsInNjb3BlIjoiZG93bmxvYWQiLCJpYXQiOjE3OTcyNTY0NDQsImV4cCI6MTc5NzI2MDA0NH0.kZXESbDbuCS-wBNoT2NW6tt0DciMvR6s5inXCjrunqDAEAKj1F0Fn-lYsSU0uuDnRryXabDK3JYnOG4KOCBSvw",
+      "name": "miami.glb",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb",
+      "name": "michelle.glb",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+      "name": "robot-reference.glb",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/Touhid-HZ/shooter-asset-library/main/assets/manifest.json",
+      "name": "asset-index.json",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://poly.pizza/m/HMnuH5geEG",
+      "name": "quaternius-man-page.html",
+      "optional": true
+    },
+    {
+      "action": "download_url",
+      "url": "https://poly.pizza/m/jpKRgGDxhk",
+      "name": "quaternius-woman-page.html",
       "optional": true
     }
   ]
