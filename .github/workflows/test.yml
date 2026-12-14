@@ -1,0 +1,31 @@
+name: BrowserBridge v2 tests
+on:
+  push:
+    branches: [main]
+    paths: ['bridge.py','test_bridge.py','requirements.txt','sources.json','jobs/selftest.json','.github/workflows/test.yml','verify_selftest.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - run: python -m unittest -v
+      - run: python bridge.py --job jobs/selftest.json --out result
+      - run: python verify_selftest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browserbridge-v2-test
+          path: result/
+          retention-days: 7

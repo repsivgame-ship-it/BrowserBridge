@@ -12,5 +12,5 @@
     "github.com",
     "repsivgame-ship-it.github.io"
   ],
-  "max_download_bytes": 104857600
+  "max_download_bytes": 262144000
 }

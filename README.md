@@ -10,7 +10,7 @@ Fork this repo or run locally: `pip install -r requirements.txt`, `python -m pla
 
 ## Job protocol
 
-A job has an id and an ordered steps array (max 20). Example: see jobs/request.json. Supported actions:
+A job has an id and an ordered steps array (max 40). Example: see jobs/request.json. Supported actions:
 - open: url (HTTPS, allowlisted host)
 - click: selector (Playwright locator), or x/y coordinates
 - fill: selector, text (public non-sensitive search terms only)
@@ -47,3 +47,15 @@ Enable Settings → Pages → Deploy from a branch → main → /(root) → Save
 ## Direct file downloads (new)
 
 Use `{"action":"download_url","url":"https://example.com/asset.glb","name":"asset.glb"}` with a real, authorized public direct file URL on an allowed domain. A separate HTTP GET without browser cookies checks redirect targets, rejects HTML responses, enforces the byte budget while streaming and checks GLB header/length. Click-based downloads remain available. Snapshots now capture up to 200 controls, prioritizing the main content. Open a page first for a meaningful screenshot.
+
+## Version 2.0
+
+40 steps per job, 10 downloads, 250 MiB total saved downloads, 5 tabs, 15-minute workflow timeout. Direct downloads are bounded during transfer; click downloads are checked after retrieval. Existing job format remains compatible. New actions:
+
+- `click_role` (role, name), `click_text` (text): exact accessible-name/text matching; ambiguous matches fail.
+- `hover`, `check`, `uncheck`, `scroll_to`, `inspect`, `extract`, `screenshot_element`: selector.
+- `select`: selector, value; `wait_for`: selector, ms (1–15000).
+- `links`, `screenshot_full`: no additional fields.
+- `optional: true` on any step records an error as a warning and continues; inspect warnings even when overall ok is true.
+
+Extract/inspect/links return structured text, links, selected values and viewport coordinates (up to 100 matches or 200 links); result files extract-NN.json. Full-page and element screenshots are capped at 3000×16000 pixels. diagnostics.json records up to 100 browser errors. All snapshots and artifacts remain potentially public. No logins, arbitrary JavaScript, protected sources or write requests. The domain allowlist is unchanged. The separate v2 test workflow runs on code changes, leaving jobs/request.json untouched; ordinary jobs still trigger via a commit to that file. See jobs/selftest.json for an example. No persistent session.

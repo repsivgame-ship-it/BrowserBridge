@@ -5,13 +5,15 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent
 CONFIG = json.loads((ROOT / "sources.json").read_text())
 DEMO = "https://demo.browserbridge.invalid/"
-MAX_BYTES = min(CONFIG["max_download_bytes"], 100 * 1024 * 1024)
-ACTIONS = {"open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
-EXTS = {".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt"}
+MAX_BYTES = min(CONFIG["max_download_bytes"], 250 * 1024 * 1024)
+MAX_STEPS = 40
+MAX_DOWNLOADS = 10
+ACTIONS = {"hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
+EXTS = {".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt",".pdf",".csv",".json",".svg",".mp4",".webm",".woff2",".tiff",".ply",".7z"}
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
 <label for=query>Search</label> <input id=query> <button id=search>Search</button>
-<p id=result>Ready</p><a id=download href="#" download="demo.txt">Download demo file</a>
+<p id=result>Ready</p><label><input id=check type=checkbox> Include assets</label><select id=quality><option value=low>Low</option><option value=high>High</option></select><table id=items><tr><th>Asset</th><th>Type</th></tr><tr><td>Cube</td><td>GLB</td></tr></table><a id=download href="#" download="demo.txt">Download demo file</a>
 <script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset'],{type:'text/plain'}));</script></body></html>"""
 
 def allowed(url):
@@ -31,23 +33,27 @@ def checked_url(url):
 def validate(job):
     if not isinstance(job,dict) or set(job)!={"id","steps"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
         raise ValueError("Invalid job id or fields")
-    if not isinstance(job["steps"],list) or not 1<=len(job["steps"])<=20:
-        raise ValueError("Expected 1-20 steps")
+    if not isinstance(job["steps"],list) or not 1<=len(job["steps"])<=MAX_STEPS:
+        raise ValueError("Expected 1-40 steps")
     for s in job["steps"]:
         if not isinstance(s,dict) or s.get("action") not in ACTIONS:
             raise ValueError("Invalid action")
         a=s["action"]
-        required={"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"}}.get(a,set())
+        required={"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
         if a=="click":
             required={"selector"} if "selector" in s else {"x","y"}
-        if set(s)!={"action"}|required: raise ValueError("Unexpected step fields")
-        for k in ("selector","text","key"):
+        if set(s)-{"optional"}!={"action"}|required: raise ValueError("Unexpected step fields")
+        if "optional" in s and type(s["optional"]) is not bool: raise ValueError("Invalid optional flag")
+        for k in ("selector","text","key","role","value"):
             if k in s and (not isinstance(s[k],str) or not 1<=len(s[k])<=500):
                 raise ValueError("Invalid "+k)
+        if a=="click_role" and (s["role"] not in {"button","link","checkbox","radio","tab","menuitem","option","heading"} or not isinstance(s["name"],str) or not 1<=len(s["name"])<=500): raise ValueError("Invalid role or name")
         if a in ("open","download_url"): checked_url(s["url"])
         if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
-        for k,lo,hi in (("x",0,1364),("y",0,849),("dy",-5000,5000),("ms",0,3000),("index",0,4)):
+        for k,lo,hi in (("x",0,1364),("y",0,849),("dy",-5000,5000),("ms",0,15000),("index",0,4)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
+        if a=="wait" and s["ms"]>3000: raise ValueError("Wait exceeds 3000 ms")
+        if a=="wait_for" and s["ms"]<1: raise ValueError("Wait timeout must be positive")
         if a in ("download","download_url") and (not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]) or pathlib.Path(s["name"]).suffix.lower() not in EXTS):
             raise ValueError("Invalid download name")
     return job
@@ -76,7 +82,7 @@ class CheckedRedirect(urllib.request.HTTPRedirectHandler):
 def direct_download(url, target, remaining):
     checked_url(url)
     opener = urllib.request.build_opener(CheckedRedirect())
-    request = urllib.request.Request(url, headers={"User-Agent":"BrowserBridge/1.1","Accept-Encoding":"identity"})
+    request = urllib.request.Request(url, headers={"User-Agent":"BrowserBridge/2.0","Accept-Encoding":"identity"})
     size=0; digest=hashlib.sha256()
     try:
         with opener.open(request,timeout=20) as response:
@@ -95,18 +101,36 @@ def direct_download(url, target, remaining):
             if not size: raise ValueError("Empty download")
             if target.suffix.lower()==".glb":
                 with target.open("rb") as f: header=f.read(12)
-                if len(header)!=12 or header[:4]!=b"glTF" or int.from_bytes(header[8:12],"little")!=size:
+                if len(header)!=12 or header[:4]!=b"glTF" or int.from_bytes(header[4:8],"little")!=2 or int.from_bytes(header[8:12],"little")!=size:
                     raise ValueError("Invalid GLB header or length")
             return size,digest.hexdigest(),response.geturl()
     except Exception:
         target.unlink(missing_ok=True)
         raise
 
+def validate_asset(path, size):
+    if not size: raise ValueError("Empty download")
+    if path.suffix.lower()==".glb":
+        with path.open("rb") as f: header=f.read(12)
+        if len(header)!=12 or header[:4]!=b"glTF" or int.from_bytes(header[4:8],"little")!=2 or int.from_bytes(header[8:12],"little")!=size:
+            raise ValueError("Invalid GLB header or length")
+
+def extract_elements(page, selector, limit=100):
+    return page.locator(selector).evaluate_all("""(els,limit) => els.slice(0,limit).map(e=>{
+        const r=e.getBoundingClientRect();
+        return {tag:e.tagName,text:(e.innerText||e.textContent||'').trim().slice(0,2000),
+        id:e.id,role:e.getAttribute('role'),aria_label:e.getAttribute('aria-label'),
+        href:e.getAttribute('href')?e.href:null,src:e.getAttribute('src')?e.src:null,
+        alt:e.getAttribute('alt'),value:e.matches('select')?String(e.value).slice(0,500):null,
+        checked:e.matches('input[type=checkbox],input[type=radio]')?e.checked:null,
+        rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
+    })""",limit)
+
 def snapshot(page, ctx, out, number):
     page.wait_for_timeout(350)
     if page.url!="about:blank": checked_url(page.url)
     text=page.locator("body").inner_text(timeout=5000)[:12000]
-    controls=page.locator("a[href],button,input,select,textarea,[role=button]").evaluate_all("""els => els.filter(e=>e.getBoundingClientRect().width>0).sort((a,b)=>Number(!!b.closest('main,[role=main]'))-Number(!!a.closest('main,[role=main]'))).slice(0,200).map(e=>({tag:e.tagName,id:e.id,text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').slice(0,160),href:e.getAttribute('href'),type:e.getAttribute('type'),aria_label:e.getAttribute('aria-label'),testid:e.getAttribute('data-testid')}))""")
+    controls=page.locator("a[href],button,input,select,textarea,[role=button]").evaluate_all("""els => els.filter(e=>e.getBoundingClientRect().width>0).sort((a,b)=>Number(!!b.closest('main,[role=main]'))-Number(!!a.closest('main,[role=main]'))).slice(0,200).map(e=>({tag:e.tagName,id:e.id,text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('placeholder')||'').slice(0,160),href:e.getAttribute('href'),type:e.getAttribute('type'),aria_label:e.getAttribute('aria-label'),testid:e.getAttribute('data-testid'),rect:{x:Math.round(e.getBoundingClientRect().x),y:Math.round(e.getBoundingClientRect().y),width:Math.round(e.getBoundingClientRect().width),height:Math.round(e.getBoundingClientRect().height)}}))""")
     shot=f"step-{number:02d}.png"
     page.screenshot(path=str(out/shot),timeout=12000,animations="disabled")
     state={"url":page.url,"title":page.title()[:300],"text":text,"controls":controls,"tabs":[p.url for p in ctx.pages],"screenshot":shot}
@@ -114,7 +138,7 @@ def snapshot(page, ctx, out, number):
     return state
 
 def run(job,out):
-    results=[]; manifest=[]; total=0
+    results=[]; manifest=[]; total=0; diagnostics=[]
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True,args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
         try:
@@ -123,9 +147,17 @@ def run(job,out):
             ctx.set_default_navigation_timeout(30000)
             ctx.route("**/*",route_request)
             ctx.route_web_socket("**/*",lambda ws:ws.close())
+            def record(kind, message):
+                if len(diagnostics)<100:
+                    diagnostics.append({"kind":kind,"message":str(message)[:500]})
+            def watch(page):
+                page.on("pageerror",lambda e:record("pageerror",e))
+                page.on("console",lambda m:record("console_error",m.text) if m.type=="error" else None)
+                page.on("requestfailed",lambda req:record("requestfailed",req.failure or "request failed"))
+            ctx.on("page",watch)
             page=ctx.new_page()
             for i,s in enumerate(job["steps"],1):
-                a=s["action"]
+                a=s["action"]; data=None
                 try:
                     if a=="open":
                         response=page.goto(s["url"],wait_until="domcontentloaded")
@@ -133,6 +165,29 @@ def run(job,out):
                     elif a=="click":
                         if "selector" in s: page.locator(s["selector"]).click()
                         else: page.mouse.click(s["x"],s["y"])
+                    elif a=="click_text": page.get_by_text(s["text"],exact=True).click()
+                    elif a=="click_role": page.get_by_role(s["role"],name=s["name"],exact=True).click()
+                    elif a=="hover": page.locator(s["selector"]).hover()
+                    elif a=="check": page.locator(s["selector"]).check()
+                    elif a=="uncheck": page.locator(s["selector"]).uncheck()
+                    elif a=="select": page.locator(s["selector"]).select_option(value=s["value"])
+                    elif a=="scroll_to": page.locator(s["selector"]).scroll_into_view_if_needed()
+                    elif a=="wait_for": page.locator(s["selector"]).wait_for(state="visible",timeout=s["ms"])
+                    elif a in ("extract","inspect","links"):
+                        selector="a[href]" if a=="links" else s["selector"]
+                        data=extract_elements(page,selector,200 if a=="links" else 100)
+                        if a=="inspect" and len(data)!=1: raise ValueError("Inspect expects exactly one match")
+                        write_json(out/f"extract-{i:02d}.json",data)
+                    elif a=="screenshot_full":
+                        dims=page.evaluate("() => [document.documentElement.scrollWidth,document.documentElement.scrollHeight]")
+                        if dims[0]>3000 or dims[1]>16000: raise ValueError("Full screenshot too large")
+                        name=f"full-{i:02d}.png"; page.screenshot(path=str(out/name),full_page=True,timeout=12000,animations="disabled")
+                        data={"file":name}
+                    elif a=="screenshot_element":
+                        element=page.locator(s["selector"]); rect=element.bounding_box()
+                        if not rect or rect["width"]>3000 or rect["height"]>16000: raise ValueError("Element not visible or too large")
+                        name=f"element-{i:02d}.png"; element.screenshot(path=str(out/name),timeout=12000,animations="disabled")
+                        data={"file":name}
                     elif a=="fill": page.locator(s["selector"]).fill(s["text"])
                     elif a=="press": page.locator(s["selector"]).press(s["key"])
                     elif a=="scroll": page.mouse.wheel(0,s["dy"])
@@ -150,13 +205,13 @@ def run(job,out):
                     elif a=="assert_text":
                         page.get_by_text(s["text"],exact=False).first.wait_for(state="visible",timeout=12000)
                     elif a=="download_url":
-                        if len(manifest)>=5 or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
+                        if len(manifest)>=MAX_DOWNLOADS or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         folder=out/"files"; folder.mkdir(exist_ok=True)
                         size,digest,final_url=direct_download(s["url"],folder/s["name"],MAX_BYTES-total)
                         total+=size
                         manifest.append({"name":s["name"],"url":final_url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     elif a=="download":
-                        if len(manifest)>=5 or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
+                        if len(manifest)>=MAX_DOWNLOADS or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         with page.expect_download(timeout=20000) as info:
                             page.locator(s["selector"]).click()
                         dl=info.value
@@ -167,24 +222,28 @@ def run(job,out):
                         if total+size>MAX_BYTES: raise ValueError("Download size limit")
                         folder=out/"files"; folder.mkdir(exist_ok=True)
                         target=folder/s["name"]; dl.save_as(str(target))
-                        digest=hashlib.sha256(target.read_bytes()).hexdigest()
+                        try: validate_asset(target,size)
+                        except Exception:
+                            target.unlink(missing_ok=True); raise
+                        with target.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
                         total+=size
                         manifest.append({"name":s["name"],"url":dl.url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     if len(ctx.pages)>5: raise ValueError("Too many tabs")
                     state=snapshot(page,ctx,out,i)
-                    results.append({"step":i,"action":a,"ok":True,"state":state})
+                    results.append({"step":i,"action":a,"ok":True,"state":state,"data":data})
                 except Exception as e:
-                    results.append({"step":i,"action":a,"ok":False,"error":str(e)[:800]})
+                    results.append({"step":i,"action":a,"ok":False,"optional":s.get("optional",False),"error":str(e)[:800]})
                     try: results[-1]["state"]=snapshot(page,ctx,out,i)
                     except Exception: pass
-                    break
+                    if not s.get("optional",False): break
         finally:
             browser.close()
     if manifest:
         with zipfile.ZipFile(out/"assets.zip","w",zipfile.ZIP_DEFLATED) as z:
             for f in manifest: z.write(out/"files"/f["name"],f["name"])
             z.writestr("manifest.json",json.dumps(manifest,indent=2))
-    return {"ok":len(results)==len(job["steps"]) and all(r["ok"] for r in results),"id":job["id"],"steps":results,"downloads":manifest}
+    write_json(out/"diagnostics.json",diagnostics)
+    return {"ok":len(results)==len(job["steps"]) and all(r["ok"] or r.get("optional",False) for r in results),"id":job["id"],"steps":results,"downloads":manifest,"warnings":sum(not r["ok"] for r in results),"diagnostic_count":len(diagnostics)}
 
 def main():
     ap=argparse.ArgumentParser()
@@ -196,7 +255,7 @@ def main():
     except Exception as e: result={"ok":False,"error":str(e)[:800]}
     write_json(out/"result.json",result)
     summary={k:v for k,v in result.items() if k!="steps"}
-    summary["steps"]=[{"step":r["step"],"action":r["action"],"ok":r["ok"],"error":r.get("error"),"state":{k:r["state"][k] for k in ("url","title","screenshot","tabs","controls")} if "state" in r else None,"text_preview":r.get("state",{}).get("text","")[:1500]} for r in result.get("steps",[])]
+    summary["steps"]=[{"step":r["step"],"action":r["action"],"ok":r["ok"],"error":r.get("error"),"optional":r.get("optional",False),"data_preview":str(r.get("data"))[:2000],"state":{k:r["state"][k] for k in ("url","title","screenshot","tabs","controls")} if "state" in r else None,"text_preview":r.get("state",{}).get("text","")[:1500]} for r in result.get("steps",[])]
     print("BROWSERBRIDGE_RESULT "+json.dumps(summary,ensure_ascii=True),flush=True)
     return 0 if result["ok"] else 1
 

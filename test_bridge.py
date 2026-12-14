@@ -51,3 +51,25 @@ class DirectDownloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"size limit"): self.simulate(b"12345","text/plain","x.txt",4)
     def test_bad_glb(self):
         with self.assertRaisesRegex(ValueError,"GLB"): self.simulate(b"not a GLB","application/octet-stream","x.glb",100)
+
+class V2ValidationTests(unittest.TestCase):
+    def job(self,step): return {"id":"v2","steps":[step]}
+    def test_role(self):
+        validate(self.job({"action":"click_role","role":"button","name":"Search"}))
+    def test_invalid_role(self):
+        with self.assertRaises(ValueError): validate(self.job({"action":"click_role","role":"random","name":"Search"}))
+    def test_optional(self):
+        validate(self.job({"action":"click","selector":"#x","optional":True}))
+        with self.assertRaises(ValueError): validate(self.job({"action":"click","selector":"#x","optional":"yes"}))
+    def test_steps_limit(self):
+        validate({"id":"v2","steps":[{"action":"snapshot"}]*40})
+        with self.assertRaises(ValueError): validate({"id":"v2","steps":[{"action":"snapshot"}]*41})
+    def test_wait_for(self):
+        validate(self.job({"action":"wait_for","selector":"#x","ms":15000}))
+        with self.assertRaises(ValueError): validate(self.job({"action":"wait_for","selector":"#x","ms":0}))
+    def test_wait_limit(self):
+        with self.assertRaises(ValueError): validate(self.job({"action":"wait","ms":3001}))
+    def test_extract(self):
+        validate(self.job({"action":"extract","selector":"table tr"}))
+    def test_glb_version(self):
+        with self.assertRaisesRegex(ValueError,"GLB"): DirectDownloadTests().simulate(b"glTF"+(1).to_bytes(4,"little")+(12).to_bytes(4,"little"),"application/octet-stream","x.glb",100)

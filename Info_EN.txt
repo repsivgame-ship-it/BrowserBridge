@@ -16,7 +16,7 @@ python bridge.py
 Custom job: python bridge.py --job my-job.json --out new-result
 
 3. JOB FORMAT
-Edit jobs/request.json on main. JSON with exactly id (unique, 1–60 letters, digits, underscores or hyphens) and steps (1–20 actions).
+Edit jobs/request.json on main. JSON with exactly id (unique, 1–60 letters, digits, underscores or hyphens) and steps (1–40 actions).
 Example:
 {"id":"example-001","steps":[{"action":"open","url":"https://example.com/"},{"action":"screenshot"}]}
 The bundled demo job uses https://demo.browserbridge.invalid/ to test clicks and downloads without an external site.
@@ -43,14 +43,14 @@ b) Use update_file with the new job, blob SHA and commit message. Retain the ret
 c) Use fetch_commit_workflow_runs with repo_full_name, commit_sha and event="push". If no run appears, check again or manually select Actions > BrowserBridge > Run workflow.
 d) Use fetch_workflow_run_jobs with run_id and fetch_workflow_job_logs with job_id. Read the BROWSERBRIDGE_RESULT line for status, errors, URL, text preview, visible controls, tabs and screenshot filename.
 e) Use fetch_workflow_run_artifacts with run_id, then download_workflow_artifact with artifact_id for browserbridge-result. Alternatively link the user to the verified run or artifact page.
-f) Inspect results. For a follow-up, replay previous steps with a fresh job ID and append new steps (max 20). There is no persistent browser session, and dynamic pages may change during replay.
+f) Inspect results. For a follow-up, replay previous steps with a fresh job ID and append new steps (max 40). There is no persistent browser session, and dynamic pages may change during replay.
 Do not report success without evidence from logs or artifacts. A file reference is not necessarily a visible image in the chat; open the screenshot itself if the environment supports it.
 
 6. OUTPUT
 result.json: full report; step-01.png etc.: screenshots; step-01.json etc.: page snapshots; files/ and assets.zip with manifest for successful downloads. Results are published as browserbridge-result with one-day retention. Artifact downloads may require GitHub sign-in. No automatic transfer to other repositories.
 
 7. LIMITS AND PRIVACY
-Up to 20 steps, 5 tabs, 5 downloads and 100 MiB total saved downloads (size checked after retrieval). Workflow timeout: 10 minutes. Allowed domains are listed in sources.json; page resources and redirects must also pass the domain check. GET/HEAD only; WebSockets blocked. No account logins, CAPTCHA bypass, protected downloads, arbitrary code or write requests to websites. Many modern websites require additional domains or POST and may fail. Verify source and asset license. Public job files, commit history, logs and screenshots may be visible to others. Never submit personal data, credentials, tokens, private URLs or signed download URLs. Use a separate private copy (not a fork) for non-public jobs and still avoid credentials.
+Up to 40 steps, 5 tabs, 10 downloads and 250 MiB total saved downloads (size checked after retrieval). Workflow timeout: 15 minutes. Allowed domains are listed in sources.json; page resources and redirects must also pass the domain check. GET/HEAD only; WebSockets blocked. No account logins, CAPTCHA bypass, protected downloads, arbitrary code or write requests to websites. Many modern websites require additional domains or POST and may fail. Verify source and asset license. Public job files, commit history, logs and screenshots may be visible to others. Never submit personal data, credentials, tokens, private URLs or signed download URLs. Use a separate private copy (not a fork) for non-public jobs and still avoid credentials.
 The code is MIT-licensed; assets retain their own licenses. The integrated demo test passed; external website compatibility is not guaranteed.
 
 8. RELATED TOOL
@@ -61,3 +61,15 @@ https://repsivgame-ship-it.github.io/ZipLink/
 ## Direct file downloads (new)
 
 Use `{"action":"download_url","url":"https://example.com/asset.glb","name":"asset.glb"}` with a real, authorized public direct file URL on an allowed domain. A separate HTTP GET without browser cookies checks redirect targets, rejects HTML responses, enforces the byte budget while streaming and checks GLB header/length. Click-based downloads remain available. Snapshots now capture up to 200 controls, prioritizing the main content. Open a page first for a meaningful screenshot.
+
+## Version 2.0
+
+40 steps per job, 10 downloads, 250 MiB total saved downloads, 5 tabs, 15-minute workflow timeout. Direct downloads are bounded during transfer; click downloads are checked after retrieval. Existing job format remains compatible. New actions:
+
+- `click_role` (role, name), `click_text` (text): exact accessible-name/text matching; ambiguous matches fail.
+- `hover`, `check`, `uncheck`, `scroll_to`, `inspect`, `extract`, `screenshot_element`: selector.
+- `select`: selector, value; `wait_for`: selector, ms (1–15000).
+- `links`, `screenshot_full`: no additional fields.
+- `optional: true` on any step records an error as a warning and continues; inspect warnings even when overall ok is true.
+
+Extract/inspect/links return structured text, links, selected values and viewport coordinates (up to 100 matches or 200 links); result files extract-NN.json. Full-page and element screenshots are capped at 3000×16000 pixels. diagnostics.json records up to 100 browser errors. All snapshots and artifacts remain potentially public. No logins, arbitrary JavaScript, protected sources or write requests. The domain allowlist is unchanged. The separate v2 test workflow runs on code changes, leaving jobs/request.json untouched; ordinary jobs still trigger via a commit to that file. See jobs/selftest.json for an example. No persistent session.

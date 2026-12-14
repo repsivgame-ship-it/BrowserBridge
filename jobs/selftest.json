@@ -1,0 +1,92 @@
+{
+  "id": "v2-selftest",
+  "steps": [
+    {
+      "action": "open",
+      "url": "https://demo.browserbridge.invalid/"
+    },
+    {
+      "action": "fill",
+      "selector": "#query",
+      "text": "Cube"
+    },
+    {
+      "action": "click_role",
+      "role": "button",
+      "name": "Search"
+    },
+    {
+      "action": "assert_text",
+      "text": "Search: Cube"
+    },
+    {
+      "action": "check",
+      "selector": "#check"
+    },
+    {
+      "action": "inspect",
+      "selector": "#check"
+    },
+    {
+      "action": "uncheck",
+      "selector": "#check"
+    },
+    {
+      "action": "select",
+      "selector": "#quality",
+      "value": "high"
+    },
+    {
+      "action": "inspect",
+      "selector": "#quality"
+    },
+    {
+      "action": "hover",
+      "selector": "#search"
+    },
+    {
+      "action": "wait_for",
+      "selector": "#items",
+      "ms": 1000
+    },
+    {
+      "action": "extract",
+      "selector": "#items tr"
+    },
+    {
+      "action": "links"
+    },
+    {
+      "action": "screenshot_element",
+      "selector": "#items"
+    },
+    {
+      "action": "screenshot_full"
+    },
+    {
+      "action": "wait_for",
+      "selector": "#missing",
+      "ms": 100,
+      "optional": true
+    },
+    {
+      "action": "download",
+      "selector": "#download",
+      "name": "demo.txt"
+    },
+    {
+      "action": "click_text",
+      "text": "Search: Cube",
+      "optional": false
+    },
+    {
+      "action": "scroll_to",
+      "selector": "#items"
+    },
+    {
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/repsivgame-ship-it/BrowserBridge/main/README.md",
+      "name": "README.txt"
+    }
+  ]
+}

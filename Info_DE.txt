@@ -16,7 +16,7 @@ python bridge.py
 Für einen eigenen Auftrag: python bridge.py --job mein-job.json --out neues-ergebnis
 
 3. AUFTRAGSFORMAT
-Datei: jobs/request.json auf main. JSON mit genau id (eindeutig, 1–60 Buchstaben/Ziffern/Unterstriche/Bindestriche) und steps (1–20 Schritte).
+Datei: jobs/request.json auf main. JSON mit genau id (eindeutig, 1–60 Buchstaben/Ziffern/Unterstriche/Bindestriche) und steps (1–40 Schritte).
 Beispiel für einen öffentlichen Website-Aufruf:
 {"id":"example-001","steps":[{"action":"open","url":"https://example.com/"},{"action":"screenshot"}]}
 Zum integrierten Klick- und Download-Test siehe jobs/request.json im ursprünglichen Demo-Stand mit https://demo.browserbridge.invalid/.
@@ -43,14 +43,14 @@ b) update_file mit neuem Job, aktuellem SHA und Commit-Nachricht aufrufen. Commi
 c) fetch_commit_workflow_runs mit repo_full_name, commit_sha und event="push" aufrufen. Falls kein Run sichtbar ist, Status erneut prüfen oder über Actions > BrowserBridge > Run workflow manuell starten.
 d) fetch_workflow_run_jobs mit run_id, danach fetch_workflow_job_logs mit job_id. Die Zeile BROWSERBRIDGE_RESULT enthält Erfolg/Fehler und Seitenzustand (Textvorschau, sichtbare Controls, URL, Tabs, Screenshot-Dateiname).
 e) fetch_workflow_run_artifacts mit run_id; download_workflow_artifact mit artifact_id für browserbridge-result. Alternativ dem Nutzer die verifizierte Run-/Artefaktseite verlinken.
-f) Ergebnis prüfen. Bei weiterem Schritt bisherigen Ablauf mit neuer Job-ID erneut abspielen und Schritte ergänzen (max. 20). Keine dauerhaft offene Sitzung; dynamische Webseiten können sich beim Replay ändern.
+f) Ergebnis prüfen. Bei weiterem Schritt bisherigen Ablauf mit neuer Job-ID erneut abspielen und Schritte ergänzen (max. 40). Keine dauerhaft offene Sitzung; dynamische Webseiten können sich beim Replay ändern.
 Keine Erfolge behaupten, solange sie nicht aus Logs/Artefakten hervorgehen. Ein Dateiverweis ist nicht automatisch ein im Chat sichtbares Bild; Screenshot-Dateien wirklich öffnen, sofern die Umgebung das unterstützt.
 
 6. ERGEBNISSE
 result.json: vollständiges Protokoll; step-01.png usw.: Screenshots; step-01.json usw.: Seitenzustände; files/ und assets.zip mit Manifest bei erfolgreichen Downloads. Der Workflow lädt Ergebnisse als browserbridge-result hoch, Aufbewahrung 1 Tag. GitHub-Login kann für den Artefaktdownload nötig sein. Keine automatischen Übertragungen in andere Repositories.
 
 7. GRENZEN UND DATENSCHUTZ
-Max. 20 Schritte, 5 Tabs, 5 Downloads, insgesamt höchstens 100 MiB gespeicherte Downloads (Größenprüfung nach Abruf). Workflow-Timeout 10 Minuten. Quellenliste: sources.json; auch Ressourcen und Weiterleitungen müssen die Domainprüfung erfüllen. Nur GET/HEAD; WebSockets blockiert. Keine Kontologins, CAPTCHAs umgehen, geschützte Dateien, willkürlicher Code oder schreibende Webanfragen. Viele moderne Websites benötigen zusätzliche Domains oder POST und funktionieren deshalb nicht. Quellen und Lizenzen prüfen. Aufträge, Commit-Historie, Logs und Screenshots im öffentlichen Repository können öffentlich sein. Niemals personenbezogene Daten, Zugangsdaten, Tokens oder private/signierte URLs hineinschreiben. Für eigene nicht öffentliche Aufträge eine separate private Kopie des Repositories anlegen (kein Fork) und weiterhin keine Zugangsdaten eingeben.
+Max. 40 Schritte, 5 Tabs, 10 Downloads, insgesamt höchstens 250 MiB gespeicherte Downloads (Größenprüfung nach Abruf). Workflow-Timeout 15 Minuten. Quellenliste: sources.json; auch Ressourcen und Weiterleitungen müssen die Domainprüfung erfüllen. Nur GET/HEAD; WebSockets blockiert. Keine Kontologins, CAPTCHAs umgehen, geschützte Dateien, willkürlicher Code oder schreibende Webanfragen. Viele moderne Websites benötigen zusätzliche Domains oder POST und funktionieren deshalb nicht. Quellen und Lizenzen prüfen. Aufträge, Commit-Historie, Logs und Screenshots im öffentlichen Repository können öffentlich sein. Niemals personenbezogene Daten, Zugangsdaten, Tokens oder private/signierte URLs hineinschreiben. Für eigene nicht öffentliche Aufträge eine separate private Kopie des Repositories anlegen (kein Fork) und weiterhin keine Zugangsdaten eingeben.
 Der Code ist MIT-lizenziert; heruntergeladene Inhalte haben eigene Lizenzen. Der integrierte Demo-Test ist bestanden; daraus folgt keine Garantie für externe Websites.
 
 8. VERWANDTES TOOL
@@ -60,3 +60,6 @@ https://repsivgame-ship-it.github.io/ZipLink/
 
 9. ERGÄNZUNG: DIREKTE DOWNLOADS
 Neu: {"action":"download_url","url":"https://example.com/asset.glb","name":"asset.glb"}. Verwende eine echte öffentliche direkte Datei-URL von einer zugelassenen Domain. Der Download nutzt einen separaten HTTP-GET-Abruf ohne Browser-Cookies; Weiterleitungen werden geprüft, HTML-Antworten abgelehnt, die Größe während des Abrufs begrenzt und GLB-Kopf/Länge geprüft. Keine geschützten URLs. Der Klick-Download bleibt verfügbar. Die Erfassung der Bedienelemente umfasst jetzt bis zu 200 Elemente mit Priorität für den Hauptinhalt. Der Browser muss vorher eine Seite öffnen, wenn ein aussagekräftiger Screenshot gewünscht ist.
+
+10. VERSION 2.0
+40 Schritte, 10 Downloads, 250 MiB gespeicherte Dateien insgesamt, 5 Tabs, 15 Minuten Workflow-Timeout. Neue Befehle: click_role (role,name), click_text (text), hover/check/uncheck/scroll_to/inspect/extract/screenshot_element (selector), select (selector,value), wait_for (selector,ms: 1–15000), links und screenshot_full (ohne weitere Felder). optional:true lässt einen fehlgeschlagenen Schritt als Warnung weiterlaufen. Auch bei ok:true Warnungen prüfen. Extraktion liefert strukturierte Texte, Links, Auswahlwerte und Koordinaten als extract-NN.json; Ganzseiten- und Elementbilder bis 3000×16000 Pixel. diagnostics.json enthält bis zu 100 Browserfehler. Alte Aufträge bleiben kompatibel. jobs/selftest.json zeigt Beispiele. Separater Testworkflow bei Codeänderungen; jobs/request.json bleibt für normale Aufträge. Weiterhin nur freigegebene öffentliche Quellen, keine Zugangsdaten, keine geschützten Inhalte oder schreibenden Webanfragen. Keine dauerhafte Sitzung. Direkte Downloads während des Abrufs begrenzt, Klick-Downloads erst danach.

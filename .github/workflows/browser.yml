@@ -2,14 +2,14 @@ name: BrowserBridge
 on:
   push:
     branches: [main]
-    paths: ['jobs/request.json', 'bridge.py', 'test_bridge.py', 'requirements.txt', 'sources.json', '.github/workflows/browser.yml']
+    paths: ['jobs/request.json']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
