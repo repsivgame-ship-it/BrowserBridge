@@ -1,12 +1,10 @@
 {
-  "id": "historienfilm-alternative-asset-check",
+  "id": "historienfilm-v2-historical-prop",
   "steps": [
     {
-      "action": "open",
-      "url": "https://github.com/RichardTheuws/wolfenstein-2026-browser-remake/tree/main/assets/models"
-    },
-    {
-      "action": "snapshot"
+      "action": "download_url",
+      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb",
+      "name": "Lantern.glb"
     }
   ]
 }
