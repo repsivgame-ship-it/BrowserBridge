@@ -1,10 +1,10 @@
 {
-  "id": "historienfilm-v2-historical-prop",
+  "id": "city-drone-melbourne-20261214",
   "steps": [
     {
       "action": "download_url",
-      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb",
-      "name": "Lantern.glb"
+      "url": "https://tiles.terria.io/3d-tiles/photomesh/melbourne/tileset.json",
+      "name": "melbourne-tileset.json"
     }
   ]
 }
