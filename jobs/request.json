@@ -1,10 +1,12 @@
 {
-  "id": "historienfilm-props-20261214",
+  "id": "historienfilm-alternative-asset-check",
   "steps": [
     {
-      "action": "download_url",
-      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AntiqueCamera/glTF-Binary/AntiqueCamera.glb",
-      "name": "AntiqueCamera.glb"
+      "action": "open",
+      "url": "https://github.com/RichardTheuws/wolfenstein-2026-browser-remake/tree/main/assets/models"
+    },
+    {
+      "action": "snapshot"
     }
   ]
 }
