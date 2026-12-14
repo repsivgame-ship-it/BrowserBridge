@@ -1,64 +1,17 @@
 {
-  "id": "integration-20261213-v2",
+  "id": "gruenfeld-episode3-assets-20261214",
   "steps": [
     {
       "action": "open",
-      "url": "https://example.com/"
+      "url": "https://polyhaven.com/a/brick_wall_001"
     },
     {
-      "action": "assert_text",
-      "text": "documentation examples"
-    },
-    {
-      "action": "open",
-      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/"
-    },
-    {
-      "action": "assert_text",
-      "text": "BrowserBridge"
-    },
-    {
-      "action": "click",
-      "selector": "#add"
-    },
-    {
-      "action": "assert_text",
-      "text": "Step added"
-    },
-    {
-      "action": "scroll",
-      "dy": 500
+      "action": "snapshot"
     },
     {
       "action": "download_url",
-      "url": "https://raw.githubusercontent.com/repsivgame-ship-it/BrowserBridge/main/Info_EN.txt",
-      "name": "Info_EN.txt"
-    },
-    {
-      "action": "download_url",
-      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Box/glTF-Binary/Box.glb",
-      "name": "Box.glb"
-    },
-    {
-      "action": "screenshot"
-    },
-    {
-      "action": "new_tab"
-    },
-    {
-      "action": "open",
-      "url": "https://example.com/"
-    },
-    {
-      "action": "tab",
-      "index": 0
-    },
-    {
-      "action": "close_tab"
-    },
-    {
-      "action": "assert_text",
-      "text": "documentation examples"
+      "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/SheenChair/glTF-Binary/SheenChair.glb",
+      "name": "SheenChair.glb"
     }
   ]
 }
