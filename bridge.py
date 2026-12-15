@@ -16,7 +16,7 @@ EXTS = {".html",".htm",".css",".js",".glb",".gltf",".obj",".fbx",".blend",".stl"
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
 <label for=query>Search</label> <input id=query> <button id=search>Search</button>
-<p id=result>Ready</p><label><input id=check type=checkbox> Include assets</label><select id=quality><option value=low>Low</option><option value=high>High</option></select><table id=items><tr><th>Asset</th><th>Type</th></tr><tr><td>Cube</td><td>GLB</td></tr></table><a id=download href="#" download="demo.txt">Download demo file</a>
+<p id=result>Ready</p><form action="/upload" method="post" enctype="multipart/form-data"><label for="file">File</label><input id="file" name="file" type="file"><button type="submit">Upload demo</button></form><label><input id=check type=checkbox> Include assets</label><select id=quality><option value=low>Low</option><option value=high>High</option></select><table id=items><tr><th>Asset</th><th>Type</th></tr><tr><td>Cube</td><td>GLB</td></tr></table><a id=download href="#" download="demo.txt">Download demo file</a>
 <script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset'],{type:'text/plain'}));</script></body></html>"""
 
 def public_ip(value):
@@ -181,7 +181,11 @@ def route_request(route, write_origins=()):
             route.abort()
             return
         if origin(req.url)==origin(DEMO):
-            route.fulfill(status=200,content_type="text/plain",body="BrowserBridge demo POST accepted")
+            body=req.post_data_buffer or b""
+            if urllib.parse.urlsplit(req.url).path=="/upload" and b"BrowserBridge upload fixture" not in body:
+                route.fulfill(status=400,content_type="text/plain",body="Fixture missing")
+            else:
+                route.fulfill(status=200,content_type="text/plain",body="BrowserBridge demo POST accepted")
             return
         # Do not let a POST silently follow redirects to a different destination.
         response=route.fetch(max_redirects=0,timeout=30000)
@@ -380,7 +384,8 @@ def run(job,out,private_state=None,private_save=None):
                         data={"name":file.name,"bytes":file.stat().st_size}
                     elif a=="post":
                         if origin(s["url"])==origin(DEMO):
-                            data={"status":200,"body":"BrowserBridge demo POST accepted"}
+                            # Synthetic endpoint for offline integration tests only.
+                            data={"status":200,"body":"BrowserBridge demo POST accepted","synthetic":True}
                         else:
                             data=direct_post(s["url"],s["body"],proxy)
                         write_json(out/f"post-{i:02d}.json",data)
