@@ -1,14 +1,10 @@
 {
-  "id": "visible-code-editor-test",
+  "id": "sentiq-public-hosting-check",
   "browser_mode": "visible",
   "steps": [
     {
       "action": "open",
-      "url": "https://codeandtexteditor.netlify.app/"
-    },
-    {
-      "action": "wait",
-      "ms": 1500
+      "url": "https://sentiq.app/"
     },
     {
       "action": "screenshot"
