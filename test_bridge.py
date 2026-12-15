@@ -86,3 +86,36 @@ class V2ValidationTests(unittest.TestCase):
         validate(self.job({"action":"extract","selector":"table tr"}))
     def test_glb_version(self):
         with self.assertRaisesRegex(ValueError,"GLB"): DirectDownloadTests().simulate(b"glTF"+(1).to_bytes(4,"little")+(12).to_bytes(4,"little"),"application/octet-stream","x.glb",100)
+
+
+class V3ValidationTests(unittest.TestCase):
+    def job(self, step, origins=None):
+        return {"id":"v3","steps":[step],"write_origins":origins or []}
+    def test_scoped_post(self):
+        step={"action":"post","url":"https://example.com/api","body":"{\"hello\":1}"}
+        validate(self.job(step,["https://example.com"]))
+        for dest in ([],["https://example.org"]):
+            with self.assertRaises(ValueError): validate(self.job(step,dest))
+    def test_bad_origin(self):
+        with self.assertRaises(ValueError): validate(self.job({"action":"snapshot"},["https://example.com/path"]))
+    def test_bad_json(self):
+        with self.assertRaises(ValueError): validate(self.job({"action":"post","url":"https://example.com/api","body":"bad"},["https://example.com"]))
+    def test_upload_scope(self):
+        step={"action":"upload","selector":"input[type=file]","name":"demo.txt"}
+        validate(self.job(step,["https://example.com"]))
+        with self.assertRaises(ValueError): validate(self.job(step))
+        with self.assertRaises(ValueError): validate(self.job(dict(step,name="../secret"),["https://example.com"]))
+    def test_upload_staging(self):
+        from bridge import upload_path
+        self.assertEqual(upload_path("demo.txt").read_text().strip(),"BrowserBridge upload fixture")
+        for name in ("../bridge.py","missing.txt"):
+            with self.assertRaises(ValueError): upload_path(name)
+    def test_resume_tabs(self):
+        validate({"id":"tabs","steps":[{"action":"save_tabs"}],"resume_tabs":["https://example.com/"]})
+        with self.assertRaises(ValueError):
+            validate({"id":"tabs","steps":[{"action":"save_tabs"}],"resume_tabs":["https://127.0.0.1/"]})
+    def test_public_session_no_query(self):
+        from bridge import session_tabs
+        from types import SimpleNamespace
+        ctx=SimpleNamespace(pages=[SimpleNamespace(url="https://example.com/a?q=1#hash"),SimpleNamespace(url="about:blank")])
+        self.assertEqual(session_tabs(ctx),{"resume_tabs":["https://example.com/a"]})
