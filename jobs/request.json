@@ -1,13 +1,54 @@
 {
-  "id": "sentiq-public-hosting-check",
+  "id": "browserbridge-v3-upload-post-session",
   "browser_mode": "visible",
+  "write_origins": [
+    "https://demo.browserbridge.invalid",
+    "https://httpbin.org"
+  ],
   "steps": [
     {
       "action": "open",
-      "url": "https://sentiq.app/"
+      "url": "https://demo.browserbridge.invalid/"
     },
     {
-      "action": "screenshot"
+      "action": "upload",
+      "selector": "#file",
+      "name": "demo.txt"
+    },
+    {
+      "action": "click_role",
+      "role": "button",
+      "name": "Upload demo"
+    },
+    {
+      "action": "assert_text",
+      "text": "BrowserBridge demo POST accepted"
+    },
+    {
+      "action": "post",
+      "url": "https://httpbin.org/post",
+      "body": "{\"browserbridge\":\"v3 public test\"}",
+      "optional": true
+    },
+    {
+      "action": "open",
+      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/"
+    },
+    {
+      "action": "assert_text",
+      "text": "Das Internet ist ein"
+    },
+    {
+      "action": "click_role",
+      "role": "button",
+      "name": "Neue Projektidee"
+    },
+    {
+      "action": "assert_text",
+      "text": "Entwirf eine Stadt"
+    },
+    {
+      "action": "save_tabs"
     }
   ]
 }
