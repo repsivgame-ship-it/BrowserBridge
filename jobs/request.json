@@ -1,5 +1,6 @@
 {
-  "id": "code-and-text-editor-public-web-test",
+  "id": "visible-code-editor-test",
+  "browser_mode": "visible",
   "steps": [
     {
       "action": "open",
