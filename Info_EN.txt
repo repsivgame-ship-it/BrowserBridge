@@ -73,3 +73,6 @@ Use `{"action":"download_url","url":"https://example.com/asset.glb","name":"asse
 - `optional: true` on any step records an error as a warning and continues; inspect warnings even when overall ok is true.
 
 Extract/inspect/links return structured text, links, selected values and viewport coordinates (up to 100 matches or 200 links); result files extract-NN.json. Full-page and element screenshots are capped at 3000×16000 pixels. diagnostics.json records up to 100 browser errors. All snapshots and artifacts remain potentially public. No logins, arbitrary JavaScript, protected sources or write requests. The domain allowlist is unchanged. The separate v2 test workflow runs on code changes, leaving jobs/request.json untouched; ordinary jobs still trigger via a commit to that file. See jobs/selftest.json for an example. No persistent session.
+
+NEW IN VERSION 2.1: Visible browser
+Set "browser_mode": "visible" alongside id and steps or select Visible Chromium in the web editor. The runner starts real headed Chromium on an isolated Linux Xvfb display (1440 x 1000). browser-NN.png captures the native browser UI including tabs and address bar; step-NN.png remains a page screenshot. Default is headless. This is not a live remote desktop. Install Xvfb for local visible runs. Public HTTPS domains no longer require a fixed allowlist; private destinations remain blocked.
