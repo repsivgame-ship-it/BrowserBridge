@@ -1,6 +1,7 @@
 """BrowserBridge: bounded, read-only browser jobs for public web content."""
 import argparse, hashlib, json, pathlib, re, urllib.parse, urllib.request, zipfile
 import ipaddress, socket, socketserver, select, threading
+import os, subprocess, shutil
 from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
@@ -106,8 +107,10 @@ def checked_url(url):
     return url
 
 def validate(job):
-    if not isinstance(job,dict) or set(job)!={"id","steps"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
+    if not isinstance(job,dict) or not {"id","steps"} <= set(job) <= {"id","steps","browser_mode"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
         raise ValueError("Invalid job id or fields")
+    if job.get("browser_mode","headless") not in ("headless","visible"):
+        raise ValueError("Invalid browser_mode; expected headless or visible")
     if not isinstance(job["steps"],list) or not 1<=len(job["steps"])<=MAX_STEPS:
         raise ValueError("Expected 1-40 steps")
     for s in job["steps"]:
@@ -125,7 +128,7 @@ def validate(job):
         if a=="click_role" and (s["role"] not in {"button","link","checkbox","radio","tab","menuitem","option","heading"} or not isinstance(s["name"],str) or not 1<=len(s["name"])<=500): raise ValueError("Invalid role or name")
         if a in ("open","download_url"): checked_url(s["url"])
         if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
-        for k,lo,hi in (("x",0,1364),("y",0,849),("dy",-5000,5000),("ms",0,15000),("index",0,4)):
+        for k,lo,hi in (("x",0,1439 if job.get("browser_mode")=="visible" else 1364),("y",0,999 if job.get("browser_mode")=="visible" else 849),("dy",-5000,5000),("ms",0,15000),("index",0,4)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
         if a=="wait" and s["ms"]>3000: raise ValueError("Wait exceeds 3000 ms")
         if a=="wait_for" and s["ms"]<1: raise ValueError("Wait timeout must be positive")
@@ -201,7 +204,44 @@ def extract_elements(page, selector, limit=100):
         rect:{x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}};
     })""",limit)
 
-def snapshot(page, ctx, out, number):
+@contextmanager
+def virtual_display(visible):
+    """Dedicated virtual desktop, never capture the user's existing desktop."""
+    if not visible:
+        yield None
+        return
+    if not shutil.which("Xvfb"):
+        raise RuntimeError("Visible browser mode requires Xvfb (Linux)")
+    read_fd, write_fd = os.pipe()
+    process = None
+    try:
+        try:
+            process = subprocess.Popen(
+                ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", "1440x1000x24",
+                 "-nolisten", "tcp"],
+                pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        finally:
+            os.close(write_fd)
+        ready, _, _ = select.select([read_fd], [], [], 15)
+        if not ready:
+            raise RuntimeError("Xvfb did not start")
+        number = os.read(read_fd, 32).decode("ascii").strip()
+        if not number.isdigit():
+            raise RuntimeError("Xvfb did not allocate a display")
+        yield ":" + number
+    finally:
+        os.close(read_fd)
+        if process is not None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+def snapshot(page, ctx, out, number, display=None):
+    if display:
+        page.bring_to_front()
     page.wait_for_timeout(350)
     if page.url!="about:blank": checked_url(page.url)
     text=page.locator("body").inner_text(timeout=5000)[:12000]
@@ -209,15 +249,28 @@ def snapshot(page, ctx, out, number):
     shot=f"step-{number:02d}.png"
     page.screenshot(path=str(out/shot),timeout=12000,animations="disabled")
     state={"url":page.url,"title":page.title()[:300],"text":text,"controls":controls,"tabs":[p.url for p in ctx.pages],"screenshot":shot}
+    if display:
+        from PIL import ImageGrab
+        chrome_shot=f"browser-{number:02d}.png"
+        # Capture the actual X11 framebuffer, not a reconstruction of browser UI.
+        ImageGrab.grab(xdisplay=display).save(out/chrome_shot)
+        state["browser_screenshot"]=chrome_shot
     write_json(out/f"step-{number:02d}.json",state)
     return state
 
 def run(job,out):
     results=[]; manifest=[]; total=0; diagnostics=[]
-    with public_proxy() as proxy, sync_playwright() as p:
-        browser=p.chromium.launch(headless=True, proxy={"server":proxy,"bypass":"<-loopback>"}, args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+    visible=job.get("browser_mode","headless")=="visible"
+    with virtual_display(visible) as display, public_proxy() as proxy, sync_playwright() as p:
+        args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]
+        launch={"headless":not visible,"proxy":{"server":proxy,"bypass":"<-loopback>"},"args":args}
+        if visible:
+            launch["env"]={**os.environ,"DISPLAY":display}
+            args.extend(["--window-size=1440,1000","--window-position=0,0","--no-first-run"])
+        browser=p.chromium.launch(**launch)
         try:
-            ctx=browser.new_context(viewport={"width":1365,"height":850},service_workers="block",accept_downloads=True)
+            geometry={"no_viewport":True} if visible else {"viewport":{"width":1365,"height":850}}
+            ctx=browser.new_context(**geometry,service_workers="block",accept_downloads=True)
             ctx.set_default_timeout(12000)
             ctx.set_default_navigation_timeout(30000)
             ctx.route("**/*",route_request)
@@ -304,11 +357,11 @@ def run(job,out):
                         total+=size
                         manifest.append({"name":s["name"],"url":dl.url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     if len(ctx.pages)>5: raise ValueError("Too many tabs")
-                    state=snapshot(page,ctx,out,i)
+                    state=snapshot(page,ctx,out,i,display)
                     results.append({"step":i,"action":a,"ok":True,"state":state,"data":data})
                 except Exception as e:
                     results.append({"step":i,"action":a,"ok":False,"optional":s.get("optional",False),"error":str(e)[:800]})
-                    try: results[-1]["state"]=snapshot(page,ctx,out,i)
+                    try: results[-1]["state"]=snapshot(page,ctx,out,i,display)
                     except Exception: pass
                     if not s.get("optional",False): break
         finally:
@@ -318,7 +371,7 @@ def run(job,out):
             for f in manifest: z.write(out/"files"/f["name"],f["name"])
             z.writestr("manifest.json",json.dumps(manifest,indent=2))
     write_json(out/"diagnostics.json",diagnostics)
-    return {"ok":len(results)==len(job["steps"]) and all(r["ok"] or r.get("optional",False) for r in results),"id":job["id"],"steps":results,"downloads":manifest,"warnings":sum(not r["ok"] for r in results),"diagnostic_count":len(diagnostics)}
+    return {"ok":len(results)==len(job["steps"]) and all(r["ok"] or r.get("optional",False) for r in results),"id":job["id"],"browser_mode":job.get("browser_mode","headless"),"steps":results,"downloads":manifest,"warnings":sum(not r["ok"] for r in results),"diagnostic_count":len(diagnostics)}
 
 def main():
     ap=argparse.ArgumentParser()
@@ -330,7 +383,7 @@ def main():
     except Exception as e: result={"ok":False,"error":str(e)[:800]}
     write_json(out/"result.json",result)
     summary={k:v for k,v in result.items() if k!="steps"}
-    summary["steps"]=[{"step":r["step"],"action":r["action"],"ok":r["ok"],"error":r.get("error"),"optional":r.get("optional",False),"data_preview":str(r.get("data"))[:2000],"state":{k:r["state"][k] for k in ("url","title","screenshot","tabs","controls")} if "state" in r else None,"text_preview":r.get("state",{}).get("text","")[:1500]} for r in result.get("steps",[])]
+    summary["steps"]=[{"step":r["step"],"action":r["action"],"ok":r["ok"],"error":r.get("error"),"optional":r.get("optional",False),"data_preview":str(r.get("data"))[:2000],"state":{k:r["state"][k] for k in ("url","title","screenshot","tabs","controls","browser_screenshot") if k in r["state"]} if "state" in r else None,"text_preview":r.get("state",{}).get("text","")[:1500]} for r in result.get("steps",[])]
     print("BROWSERBRIDGE_RESULT "+json.dumps(summary,ensure_ascii=True),flush=True)
     return 0 if result["ok"] else 1
 
