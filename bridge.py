@@ -11,6 +11,11 @@ DEMO = "https://demo.browserbridge.invalid/"
 MAX_BYTES = min(CONFIG["max_download_bytes"], 250 * 1024 * 1024)
 MAX_STEPS = 40
 MAX_DOWNLOADS = 10
+MAX_UPLOAD_BYTES = 25*1024*1024
+MAX_POST_BYTES = 1024*1024
+MAX_MULTIPART_BYTES = 26*1024*1024
+MAX_TABS = 5
+UNLIMITED = False
 ACTIONS = {"upload_post","upload","post","save_tabs","hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
 EXTS = {".html",".htm",".css",".js",".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt",".pdf",".csv",".json",".svg",".mp4",".webm",".woff2",".tiff",".ply",".7z"}
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
@@ -118,7 +123,7 @@ def upload_path(name):
     p=base/name
     if p.is_symlink() or p.resolve().parent!=base or not p.is_file():
         raise ValueError("Upload file not staged under uploads/")
-    if p.stat().st_size>25*1024*1024:
+    if not UNLIMITED and p.stat().st_size>MAX_UPLOAD_BYTES:
         raise ValueError("Upload exceeds 25 MiB")
     return p
 
@@ -131,10 +136,10 @@ def validate(job):
     if not isinstance(destinations,list) or len(destinations)>8 or any(not isinstance(x,str) or x!=origin(x) for x in destinations):
         raise ValueError("write_origins must contain exact public HTTPS origins")
     resume=job.get("resume_tabs",[])
-    if not isinstance(resume,list) or len(resume)>5:
+    if not isinstance(resume,list) or (not UNLIMITED and len(resume)>MAX_TABS):
         raise ValueError("Expected up to five resume tabs")
     for url in resume: checked_url(url)
-    if not isinstance(job["steps"],list) or not 1<=len(job["steps"])<=MAX_STEPS:
+    if not isinstance(job["steps"],list) or not job["steps"] or (not UNLIMITED and len(job["steps"])>MAX_STEPS):
         raise ValueError("Expected 1-40 steps")
     for s in job["steps"]:
         if not isinstance(s,dict) or s.get("action") not in ACTIONS:
@@ -152,7 +157,7 @@ def validate(job):
         if a in ("open","download_url","post","upload_post"): checked_url(s["url"])
         if a=="post":
             if origin(s["url"]) not in destinations: raise ValueError("POST origin must be explicitly approved")
-            if not isinstance(s["body"],str) or len(s["body"].encode("utf-8"))>1024*1024:
+            if not isinstance(s["body"],str) or (not UNLIMITED and len(s["body"].encode("utf-8"))>MAX_POST_BYTES):
                 raise ValueError("POST body exceeds 1 MiB")
             json.loads(s["body"])
         if a=="upload_post":
@@ -163,9 +168,9 @@ def validate(job):
             if not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]):
                 raise ValueError("Invalid upload filename")
         if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
-        for k,lo,hi in (("x",0,1439 if job.get("browser_mode")=="visible" else 1364),("y",0,999 if job.get("browser_mode")=="visible" else 849),("dy",-5000,5000),("ms",0,15000),("index",0,4)):
+        for k,lo,hi in (("x",0,1439 if job.get("browser_mode")=="visible" else 1364),("y",0,999 if job.get("browser_mode")=="visible" else 849),("dy",-5000,5000),("ms",0,float("inf") if UNLIMITED else 15000),("index",0,float("inf") if UNLIMITED else MAX_TABS-1)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
-        if a=="wait" and s["ms"]>3000: raise ValueError("Wait exceeds 3000 ms")
+        if not UNLIMITED and a=="wait" and s["ms"]>3000: raise ValueError("Wait exceeds 3000 ms")
         if a=="wait_for" and s["ms"]<1: raise ValueError("Wait timeout must be positive")
         if a in ("download","download_url") and (not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]) or pathlib.Path(s["name"]).suffix.lower() not in EXTS):
             raise ValueError("Invalid download name")
@@ -200,7 +205,7 @@ def multipart_body(req, staged):
         if delimiter in data: raise ValueError("Multipart boundary collision")
         parts[i]=headers+sep+data+b"\r\n"
     body=delimiter.join(parts)
-    if len(body)>26*1024*1024: raise ValueError("POST size limit")
+    if not UNLIMITED and len(body)>MAX_MULTIPART_BYTES: raise ValueError("POST size limit")
     return body
 
 def route_request(route, write_origins=(), staged=None):
@@ -209,7 +214,7 @@ def route_request(route, write_origins=(), staged=None):
         route.abort()
         return
     if req.method=="POST":
-        if origin(req.url) not in write_origins or len(req.post_data_buffer or b"")>26*1024*1024:
+        if origin(req.url) not in write_origins or (not UNLIMITED and len(req.post_data_buffer or b"")>MAX_MULTIPART_BYTES):
             route.abort()
             return
         try:
@@ -251,8 +256,8 @@ def direct_post(url,body,proxy):
     opener=urllib.request.build_opener(NoPostRedirect(),urllib.request.ProxyHandler({"https":proxy}))
     req=urllib.request.Request(url,data=body.encode("utf-8"),headers={"Content-Type":"application/json","User-Agent":"BrowserBridge/3.0"},method="POST")
     with opener.open(req,timeout=30) as response:
-        payload=response.read(1024*1024+1)
-        if len(payload)>1024*1024: raise ValueError("POST response exceeds 1 MiB")
+        payload=response.read() if UNLIMITED else response.read(MAX_POST_BYTES+1)
+        if not UNLIMITED and len(payload)>MAX_POST_BYTES: raise ValueError("POST response exceeds 1 MiB")
         return {"status":response.status,"body":payload.decode("utf-8",errors="replace")[:20000]}
 
 def upload_post(url,name,field,proxy):
@@ -265,8 +270,8 @@ def upload_post(url,name,field,proxy):
     opener=urllib.request.build_opener(NoPostRedirect(),urllib.request.ProxyHandler({"https":proxy}))
     req=urllib.request.Request(url,data=body,headers={"Content-Type":"multipart/form-data; boundary="+boundary,"User-Agent":"BrowserBridge/3.0"},method="POST")
     with opener.open(req,timeout=30) as response:
-        payload=response.read(1024*1024+1)
-        if len(payload)>1024*1024: raise ValueError("Upload response exceeds 1 MiB")
+        payload=response.read() if UNLIMITED else response.read(MAX_POST_BYTES+1)
+        if not UNLIMITED and len(payload)>MAX_POST_BYTES: raise ValueError("Upload response exceeds 1 MiB")
         return {"status":response.status,"body":payload.decode("utf-8",errors="replace")[:20000],"name":name,"bytes":len(data)}
 
 def session_tabs(ctx):
@@ -300,13 +305,13 @@ def direct_download(url, target, remaining, proxy=None):
             if response.headers.get_content_type() in ("text/html","application/xhtml+xml"):
                 raise ValueError("HTML page instead of file")
             hint=response.headers.get("Content-Length")
-            if hint and int(hint)>remaining: raise ValueError("Download size limit")
+            if remaining is not None and hint and int(hint)>remaining: raise ValueError("Download size limit")
             with target.open("xb") as f:
                 while True:
-                    chunk=response.read(min(65536,remaining-size+1))
+                    chunk=response.read(65536 if remaining is None else min(65536,remaining-size+1))
                     if not chunk: break
                     size+=len(chunk)
-                    if size>remaining: raise ValueError("Download size limit")
+                    if remaining is not None and size>remaining: raise ValueError("Download size limit")
                     digest.update(chunk); f.write(chunk)
             if not size: raise ValueError("Empty download")
             if target.suffix.lower()==".glb":
@@ -419,7 +424,7 @@ def run(job,out,private_state=None,private_save=None):
             ctx.on("page",watch)
             page=ctx.new_page()
             tabs=(private_state or {}).get("resume_tabs",job.get("resume_tabs",[]))
-            for n,url in enumerate(tabs[:5]):
+            for n,url in enumerate(tabs if UNLIMITED else tabs[:MAX_TABS]):
                 checked_url(url)
                 if n: page=ctx.new_page()
                 page.goto(url,wait_until="domcontentloaded")
@@ -481,7 +486,7 @@ def run(job,out,private_state=None,private_save=None):
                     elif a=="forward": page.go_forward(wait_until="domcontentloaded")
                     elif a=="reload": page.reload(wait_until="domcontentloaded")
                     elif a=="new_tab":
-                        if len(ctx.pages)>=5: raise ValueError("Tab limit")
+                        if not UNLIMITED and len(ctx.pages)>=MAX_TABS: raise ValueError("Tab limit")
                         page=ctx.new_page()
                     elif a=="tab": page=ctx.pages[s["index"]]
                     elif a=="close_tab":
@@ -491,13 +496,13 @@ def run(job,out,private_state=None,private_save=None):
                     elif a=="assert_text":
                         page.get_by_text(s["text"],exact=False).first.wait_for(state="visible",timeout=12000)
                     elif a=="download_url":
-                        if len(manifest)>=MAX_DOWNLOADS or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
+                        if (not UNLIMITED and len(manifest)>=MAX_DOWNLOADS) or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         folder=out/"files"; folder.mkdir(exist_ok=True)
-                        size,digest,final_url=direct_download(s["url"],folder/s["name"],MAX_BYTES-total,proxy)
+                        size,digest,final_url=direct_download(s["url"],folder/s["name"],None if UNLIMITED else MAX_BYTES-total,proxy)
                         total+=size
                         manifest.append({"name":s["name"],"url":final_url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     elif a=="download":
-                        if len(manifest)>=MAX_DOWNLOADS or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
+                        if (not UNLIMITED and len(manifest)>=MAX_DOWNLOADS) or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         with page.expect_download(timeout=20000) as info:
                             page.locator(s["selector"]).click()
                         dl=info.value
@@ -505,7 +510,7 @@ def run(job,out,private_state=None,private_save=None):
                             checked_url(dl.url)
                         source=dl.path()
                         size=source.stat().st_size
-                        if total+size>MAX_BYTES: raise ValueError("Download size limit")
+                        if not UNLIMITED and total+size>MAX_BYTES: raise ValueError("Download size limit")
                         folder=out/"files"; folder.mkdir(exist_ok=True)
                         target=folder/s["name"]; dl.save_as(str(target))
                         try: validate_asset(target,size)
@@ -514,7 +519,7 @@ def run(job,out,private_state=None,private_save=None):
                         with target.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
                         total+=size
                         manifest.append({"name":s["name"],"url":dl.url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
-                    if len(ctx.pages)>5: raise ValueError("Too many tabs")
+                    if not UNLIMITED and len(ctx.pages)>MAX_TABS: raise ValueError("Too many tabs")
                     state=snapshot(page,ctx,out,i,display)
                     results.append({"step":i,"action":a,"ok":True,"state":state,"data":data})
                 except Exception as e:
@@ -533,14 +538,18 @@ def run(job,out,private_state=None,private_save=None):
     return {"ok":len(results)==len(job["steps"]) and all(r["ok"] or r.get("optional",False) for r in results),"id":job["id"],"browser_mode":job.get("browser_mode","headless"),"steps":results,"downloads":manifest,"warnings":sum(not r["ok"] for r in results),"diagnostic_count":len(diagnostics)}
 
 def main():
+    global UNLIMITED
     ap=argparse.ArgumentParser()
     ap.add_argument("--job",default="jobs/request.json")
     ap.add_argument("--out",default="result")
+    ap.add_argument("--unlimited",action="store_true",help="Local only: remove transfer sizes, step counts, download counts, tab counts and explicit wait caps")
     ap.add_argument("--session-in",help="Private local session JSON; never commit or upload")
     ap.add_argument("--session-out",help="Private local session JSON; never commit or upload")
     args=ap.parse_args()
     out=pathlib.Path(args.out); out.mkdir(exist_ok=False)
     try:
+        if args.unlimited and os.environ.get("GITHUB_ACTIONS")=="true": raise ValueError("Unlimited mode is local-only; hosted jobs retain resource budgets")
+        UNLIMITED=args.unlimited
         if os.environ.get("GITHUB_ACTIONS")=="true" and (args.session_in or args.session_out): raise ValueError("Private sessions are local-only")
         if args.session_out and pathlib.Path(args.session_out).resolve().is_relative_to(out.resolve()): raise ValueError("Private session must be outside results")
         private=json.loads(pathlib.Path(args.session_in).read_text()) if args.session_in else None
