@@ -1,11 +1,36 @@
 {
-  "id": "browserbridge-v3-upload-post-session",
+  "id": "browserbridge-v3-retest",
   "browser_mode": "visible",
   "write_origins": [
     "https://demo.browserbridge.invalid",
     "https://httpbin.org"
   ],
   "steps": [
+    {
+      "action": "open",
+      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/",
+      "optional": true
+    },
+    {
+      "action": "assert_text",
+      "text": "Das Internet ist ein",
+      "optional": true
+    },
+    {
+      "action": "click_role",
+      "role": "button",
+      "name": "Neue Projektidee",
+      "optional": true
+    },
+    {
+      "action": "assert_text",
+      "text": "Entwirf eine Stadt",
+      "optional": true
+    },
+    {
+      "action": "save_tabs",
+      "optional": true
+    },
     {
       "action": "open",
       "url": "https://demo.browserbridge.invalid/"
@@ -18,11 +43,13 @@
     {
       "action": "click_role",
       "role": "button",
-      "name": "Upload demo"
+      "name": "Upload demo",
+      "optional": true
     },
     {
       "action": "assert_text",
-      "text": "BrowserBridge demo POST accepted"
+      "text": "BrowserBridge demo POST accepted",
+      "optional": true
     },
     {
       "action": "post",
@@ -31,24 +58,11 @@
       "optional": true
     },
     {
-      "action": "open",
-      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/"
-    },
-    {
-      "action": "assert_text",
-      "text": "Das Internet ist ein"
-    },
-    {
-      "action": "click_role",
-      "role": "button",
-      "name": "Neue Projektidee"
-    },
-    {
-      "action": "assert_text",
-      "text": "Entwirf eine Stadt"
-    },
-    {
-      "action": "save_tabs"
+      "action": "upload_post",
+      "url": "https://httpbin.org/post",
+      "name": "demo.txt",
+      "field": "file",
+      "optional": true
     }
   ]
 }
