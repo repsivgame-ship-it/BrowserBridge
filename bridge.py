@@ -1,7 +1,7 @@
-"""BrowserBridge: bounded, read-only browser jobs for public web content."""
+"""BrowserBridge: bounded browser jobs for public web content and authorized forms."""
 import argparse, hashlib, json, pathlib, re, urllib.parse, urllib.request, zipfile
 import ipaddress, socket, socketserver, select, threading
-import os, subprocess, shutil
+import os, subprocess, shutil, tempfile, platform
 from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
@@ -11,8 +11,8 @@ DEMO = "https://demo.browserbridge.invalid/"
 MAX_BYTES = min(CONFIG["max_download_bytes"], 250 * 1024 * 1024)
 MAX_STEPS = 40
 MAX_DOWNLOADS = 10
-ACTIONS = {"hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
-EXTS = {".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt",".pdf",".csv",".json",".svg",".mp4",".webm",".woff2",".tiff",".ply",".7z"}
+ACTIONS = {"upload","post","save_tabs","hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
+EXTS = {".html",".htm",".css",".js",".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt",".pdf",".csv",".json",".svg",".mp4",".webm",".woff2",".tiff",".ply",".7z"}
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
 <label for=query>Search</label> <input id=query> <button id=search>Search</button>
@@ -106,18 +106,41 @@ def checked_url(url):
         raise ValueError("URL not allowed")
     return url
 
+def origin(url):
+    u=urllib.parse.urlsplit(checked_url(url))
+    host=u.hostname.lower().rstrip(".")
+    return "https://" + ("[" + host + "]" if ":" in host else host)
+
+def upload_path(name):
+    if not isinstance(name,str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",name):
+        raise ValueError("Invalid upload filename")
+    base=(ROOT/"uploads").resolve()
+    p=base/name
+    if p.is_symlink() or p.resolve().parent!=base or not p.is_file():
+        raise ValueError("Upload file not staged under uploads/")
+    if p.stat().st_size>25*1024*1024:
+        raise ValueError("Upload exceeds 25 MiB")
+    return p
+
 def validate(job):
-    if not isinstance(job,dict) or not {"id","steps"} <= set(job) <= {"id","steps","browser_mode"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
+    if not isinstance(job,dict) or not {"id","steps"} <= set(job) <= {"id","steps","browser_mode","write_origins","resume_tabs"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
         raise ValueError("Invalid job id or fields")
     if job.get("browser_mode","headless") not in ("headless","visible"):
         raise ValueError("Invalid browser_mode; expected headless or visible")
+    destinations=job.get("write_origins",[])
+    if not isinstance(destinations,list) or len(destinations)>8 or any(not isinstance(x,str) or x!=origin(x) for x in destinations):
+        raise ValueError("write_origins must contain exact public HTTPS origins")
+    resume=job.get("resume_tabs",[])
+    if not isinstance(resume,list) or len(resume)>5:
+        raise ValueError("Expected up to five resume tabs")
+    for url in resume: checked_url(url)
     if not isinstance(job["steps"],list) or not 1<=len(job["steps"])<=MAX_STEPS:
         raise ValueError("Expected 1-40 steps")
     for s in job["steps"]:
         if not isinstance(s,dict) or s.get("action") not in ACTIONS:
             raise ValueError("Invalid action")
         a=s["action"]
-        required={"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
+        required={"upload":{"selector","name"},"post":{"url","body"},"save_tabs":set(),"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
         if a=="click":
             required={"selector"} if "selector" in s else {"x","y"}
         if set(s)-{"optional"}!={"action"}|required: raise ValueError("Unexpected step fields")
@@ -126,7 +149,16 @@ def validate(job):
             if k in s and (not isinstance(s[k],str) or not 1<=len(s[k])<=500):
                 raise ValueError("Invalid "+k)
         if a=="click_role" and (s["role"] not in {"button","link","checkbox","radio","tab","menuitem","option","heading"} or not isinstance(s["name"],str) or not 1<=len(s["name"])<=500): raise ValueError("Invalid role or name")
-        if a in ("open","download_url"): checked_url(s["url"])
+        if a in ("open","download_url","post"): checked_url(s["url"])
+        if a=="post":
+            if origin(s["url"]) not in destinations: raise ValueError("POST origin must be explicitly approved")
+            if not isinstance(s["body"],str) or len(s["body"].encode("utf-8"))>1024*1024:
+                raise ValueError("POST body exceeds 1 MiB")
+            json.loads(s["body"])
+        if a=="upload":
+            if not destinations: raise ValueError("Uploads require write_origins")
+            if not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]):
+                raise ValueError("Invalid upload filename")
         if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
         for k,lo,hi in (("x",0,1439 if job.get("browser_mode")=="visible" else 1364),("y",0,999 if job.get("browser_mode")=="visible" else 849),("dy",-5000,5000),("ms",0,15000),("index",0,4)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
@@ -139,9 +171,26 @@ def validate(job):
 def write_json(path, obj):
     path.write_text(json.dumps(obj,ensure_ascii=False,indent=2),encoding="utf-8")
 
-def route_request(route):
+def route_request(route, write_origins=()):
     req=route.request
-    if not allowed(req.url) or req.method not in ("GET","HEAD"):
+    if not allowed(req.url):
+        route.abort()
+        return
+    if req.method=="POST":
+        if origin(req.url) not in write_origins or len(req.post_data_buffer or b"")>26*1024*1024:
+            route.abort()
+            return
+        if origin(req.url)==origin(DEMO):
+            route.fulfill(status=200,content_type="text/plain",body="BrowserBridge demo POST accepted")
+            return
+        # Do not let a POST silently follow redirects to a different destination.
+        response=route.fetch(max_redirects=0,timeout=30000)
+        if 300<=response.status<400:
+            route.abort()
+        else:
+            route.fulfill(response=response)
+        return
+    if req.method not in ("GET","HEAD","OPTIONS"):
         route.abort()
         return
     if urllib.parse.urlsplit(req.url).hostname=="demo.browserbridge.invalid":
@@ -151,6 +200,34 @@ def route_request(route):
             route.fulfill(status=200,content_type="text/html",body=DEMO_HTML)
     else:
         route.continue_()
+
+class NoPostRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        raise ValueError("POST redirect requires a new explicitly approved action")
+
+def direct_post(url,body,proxy):
+    checked_url(url)
+    opener=urllib.request.build_opener(NoPostRedirect(),urllib.request.ProxyHandler({"https":proxy}))
+    req=urllib.request.Request(url,data=body.encode("utf-8"),headers={"Content-Type":"application/json","User-Agent":"BrowserBridge/3.0"},method="POST")
+    with opener.open(req,timeout=30) as response:
+        payload=response.read(1024*1024+1)
+        if len(payload)>1024*1024: raise ValueError("POST response exceeds 1 MiB")
+        return {"status":response.status,"body":payload.decode("utf-8",errors="replace")[:20000]}
+
+def session_tabs(ctx):
+    # Public export contains no cookies, query parameters, or URL fragments.
+    return {"resume_tabs":[urllib.parse.urlunsplit(urllib.parse.urlsplit(p.url)._replace(query="",fragment="")) for p in ctx.pages if allowed(p.url)]}
+
+def private_session_write(path, ctx):
+    payload={"storage_state":ctx.storage_state(indexed_db=True),"resume_tabs":[p.url for p in ctx.pages if allowed(p.url)]}
+    path=pathlib.Path(path).expanduser().resolve()
+    path.parent.mkdir(parents=True,exist_ok=True)
+    fd,tmp=tempfile.mkstemp(prefix=".browserbridge-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8") as file: json.dump(payload,file,ensure_ascii=False)
+        os.replace(tmp,path)
+    finally:
+        pathlib.Path(tmp).unlink(missing_ok=True)
 
 class CheckedRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -258,7 +335,7 @@ def snapshot(page, ctx, out, number, display=None):
     write_json(out/f"step-{number:02d}.json",state)
     return state
 
-def run(job,out):
+def run(job,out,private_state=None,private_save=None):
     results=[]; manifest=[]; total=0; diagnostics=[]
     visible=job.get("browser_mode","headless")=="visible"
     with virtual_display(visible) as display, public_proxy() as proxy, sync_playwright() as p:
@@ -270,10 +347,11 @@ def run(job,out):
         browser=p.chromium.launch(**launch)
         try:
             geometry={"no_viewport":True} if visible else {"viewport":{"width":1365,"height":850}}
+            if private_state: geometry["storage_state"]=private_state["storage_state"]
             ctx=browser.new_context(**geometry,service_workers="block",accept_downloads=True)
             ctx.set_default_timeout(12000)
             ctx.set_default_navigation_timeout(30000)
-            ctx.route("**/*",route_request)
+            ctx.route("**/*",lambda route:route_request(route,job.get("write_origins",[])))
             ctx.route_web_socket("**/*",lambda ws:ws.close())
             def record(kind, message):
                 if len(diagnostics)<100:
@@ -284,12 +362,31 @@ def run(job,out):
                 page.on("requestfailed",lambda req:record("requestfailed",req.failure or "request failed"))
             ctx.on("page",watch)
             page=ctx.new_page()
+            tabs=(private_state or {}).get("resume_tabs",job.get("resume_tabs",[]))
+            for n,url in enumerate(tabs[:5]):
+                checked_url(url)
+                if n: page=ctx.new_page()
+                page.goto(url,wait_until="domcontentloaded")
             for i,s in enumerate(job["steps"],1):
                 a=s["action"]; data=None
                 try:
                     if a=="open":
                         response=page.goto(s["url"],wait_until="domcontentloaded")
                         if response and response.status>=400: raise ValueError("HTTP "+str(response.status))
+                    elif a=="upload":
+                        if origin(page.url) not in job.get("write_origins",[]): raise ValueError("Upload page origin not approved")
+                        file=upload_path(s["name"])
+                        page.locator(s["selector"]).set_input_files(str(file))
+                        data={"name":file.name,"bytes":file.stat().st_size}
+                    elif a=="post":
+                        if origin(s["url"])==origin(DEMO):
+                            data={"status":200,"body":"BrowserBridge demo POST accepted"}
+                        else:
+                            data=direct_post(s["url"],s["body"],proxy)
+                        write_json(out/f"post-{i:02d}.json",data)
+                    elif a=="save_tabs":
+                        data=session_tabs(ctx)
+                        write_json(out/"session-tabs.json",data)
                     elif a=="click":
                         if "selector" in s: page.locator(s["selector"]).click()
                         else: page.mouse.click(s["x"],s["y"])
@@ -364,6 +461,7 @@ def run(job,out):
                     try: results[-1]["state"]=snapshot(page,ctx,out,i,display)
                     except Exception: pass
                     if not s.get("optional",False): break
+            if private_save: private_session_write(private_save,ctx)
         finally:
             browser.close()
     if manifest:
@@ -377,9 +475,16 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--job",default="jobs/request.json")
     ap.add_argument("--out",default="result")
+    ap.add_argument("--session-in",help="Private local session JSON; never commit or upload")
+    ap.add_argument("--session-out",help="Private local session JSON; never commit or upload")
     args=ap.parse_args()
     out=pathlib.Path(args.out); out.mkdir(exist_ok=False)
-    try: result=run(validate(json.loads(pathlib.Path(args.job).read_text())),out)
+    try:
+        if os.environ.get("GITHUB_ACTIONS")=="true" and (args.session_in or args.session_out): raise ValueError("Private sessions are local-only")
+        if args.session_out and pathlib.Path(args.session_out).resolve().is_relative_to(out.resolve()): raise ValueError("Private session must be outside results")
+        private=json.loads(pathlib.Path(args.session_in).read_text()) if args.session_in else None
+        result=run(validate(json.loads(pathlib.Path(args.job).read_text())),out,private,args.session_out)
+        write_json(out/"environment.json",{"system":platform.system(),"release":platform.release(),"machine":platform.machine(),"python":platform.python_version()})
     except Exception as e: result={"ok":False,"error":str(e)[:800]}
     write_json(out/"result.json",result)
     summary={k:v for k,v in result.items() if k!="steps"}
