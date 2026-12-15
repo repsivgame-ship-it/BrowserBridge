@@ -79,3 +79,7 @@ GitHub Actions already uses an ephemeral Ubuntu Linux runner. The new Dockerfile
 ### Demo hosting
 
 [Chatty Internetlabor](https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/) is a standalone static site in the repository's Pages tree. Deployment depends on GitHub Pages settings and build status.
+
+## Local unlimited mode
+
+Run `python bridge.py --job jobs/request.json --out result-unlimited --unlimited` (or pass the same flag to the Docker entrypoint). This removes BrowserBridge's local artificial caps on transfer sizes, numbers of steps/downloads/tabs, and explicit waits. Available RAM, disk space, browser constraints and remote service limits still apply. JSON response previews remain abbreviated; safety checks, destination permissions, and ordinary network timeouts remain active. GitHub Actions retains resource budgets and rejects this local-only flag. Large uploads and POST responses may consume substantial RAM.
