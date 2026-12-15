@@ -133,3 +133,16 @@ class MultipartTests(unittest.TestCase):
         step={"action":"upload_post","url":"https://example.com/upload","name":"demo.txt","field":"file"}
         validate({"id":"v3","steps":[step],"write_origins":["https://example.com"]})
         with self.assertRaises(ValueError): validate({"id":"v3","steps":[step]})
+
+
+class UnlimitedTests(unittest.TestCase):
+    def test_many_steps_and_tabs(self):
+        from unittest.mock import patch
+        with patch("bridge.UNLIMITED", True):
+            job={"id":"unlimited","steps":[{"action":"snapshot"}]*100+[{"action":"wait","ms":60000}], "resume_tabs":["https://example.com/"]*8}
+            validate(job)
+    def test_private_destination_still_blocked(self):
+        from unittest.mock import patch
+        with patch("bridge.UNLIMITED", True):
+            with self.assertRaises(ValueError):
+                validate({"id":"unlimited","steps":[{"action":"open","url":"https://127.0.0.1/"}]})
