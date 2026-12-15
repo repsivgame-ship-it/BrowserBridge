@@ -1,7 +1,15 @@
 import unittest
-from bridge import validate, allowed
+from bridge import validate, allowed, public_ip
 class ValidationTests(unittest.TestCase):
     def test_allowed(self): self.assertTrue(allowed("https://example.com/"))
+    def test_public_web(self): self.assertTrue(allowed("https://codeandtexteditor.netlify.app/"))
+    def test_public_address(self): self.assertTrue(public_ip("1.1.1.1"))
+    def test_nonpublic_addresses(self):
+        for ip in ("127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "::ffff:192.168.1.1", "224.0.0.1"):
+            self.assertFalse(public_ip(ip), ip)
+    def test_unsafe_urls(self):
+        for url in ("http://example.com", "https://localhost", "https://foo.local", "https://example.com:444", "https://user@example.com"):
+            self.assertFalse(allowed(url), url)
     def test_private(self): self.assertFalse(allowed("https://127.0.0.1/"))
     def test_fake(self): self.assertFalse(allowed("https://example.com.evil.test/"))
     def test_click(self): self.assertEqual(validate({"id":"x","steps":[{"action":"click","selector":"#go"}]})["id"],"x")
