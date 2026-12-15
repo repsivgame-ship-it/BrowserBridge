@@ -119,3 +119,17 @@ class V3ValidationTests(unittest.TestCase):
         from types import SimpleNamespace
         ctx=SimpleNamespace(pages=[SimpleNamespace(url="https://example.com/a?q=1#hash"),SimpleNamespace(url="about:blank")])
         self.assertEqual(session_tabs(ctx),{"resume_tabs":["https://example.com/a"]})
+
+
+class MultipartTests(unittest.TestCase):
+    def test_restore_file_bytes(self):
+        from bridge import multipart_body, upload_path
+        from types import SimpleNamespace
+        req=SimpleNamespace(headers={"content-type":"multipart/form-data; boundary=TEST123"},post_data_buffer=b'--TEST123\r\nContent-Disposition: form-data; name="file"; filename="demo.txt"\r\nContent-Type: text/plain\r\n\r\n\r\n--TEST123--\r\n')
+        body=multipart_body(req,{"demo.txt":upload_path("demo.txt")})
+        self.assertIn(b"BrowserBridge upload fixture",body)
+        self.assertTrue(body.endswith(b"\r\n--TEST123--\r\n"))
+    def test_direct_multipart_origin_scope(self):
+        step={"action":"upload_post","url":"https://example.com/upload","name":"demo.txt","field":"file"}
+        validate({"id":"v3","steps":[step],"write_origins":["https://example.com"]})
+        with self.assertRaises(ValueError): validate({"id":"v3","steps":[step]})
