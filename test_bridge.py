@@ -1,6 +1,11 @@
 import unittest
 from bridge import validate, allowed, public_ip
 class ValidationTests(unittest.TestCase):
+    def test_browser_modes(self):
+        for mode in ("headless", "visible"):
+            self.assertEqual(validate({"id":"mode","browser_mode":mode,"steps":[{"action":"snapshot"}]})["browser_mode"],mode)
+        with self.assertRaises(ValueError):
+            validate({"id":"mode","browser_mode":"invalid","steps":[{"action":"snapshot"}]})
     def test_allowed(self): self.assertTrue(allowed("https://example.com/"))
     def test_public_web(self): self.assertTrue(allowed("https://codeandtexteditor.netlify.app/"))
     def test_public_address(self): self.assertTrue(public_ip("1.1.1.1"))
