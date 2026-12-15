@@ -8,6 +8,10 @@ Fork this repo or run locally: `pip install -r requirements.txt`, `python -m pla
 
 **Public repository warning:** job inputs, logs, screenshots and artifacts can be public. Never submit passwords, tokens, private URLs, personal data or signed download URLs. Use a separate private copy (not a fork) for non-public work, but even there this version is intended for public, read-only sites, not account logins.
 
+## Visible Chromium mode (2.1)
+
+Set `"browser_mode": "visible"` at the top level of a job, alongside `id` and `steps`. The GitHub Pages editor also offers a mode selector. The default (`headless`) preserves the old behavior. Visible mode launches actual headed Chromium inside an isolated 1440 × 1000 Xvfb desktop on Linux and saves an extra `browser-NN.png` for each step, including the native tab strip and address bar. `step-NN.png` remains the page-only screenshot; click coordinates refer to the webpage, not the desktop. For local visible runs install Xvfb and Pillow (included in requirements). This is a screenshot mode, not a remote live desktop. Public-job and network restrictions still apply.
+
 ## Job protocol
 
 A job has an id and an ordered steps array (max 40). Example: see jobs/request.json. Supported actions:
