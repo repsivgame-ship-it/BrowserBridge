@@ -1,5 +1,7 @@
 """BrowserBridge: bounded, read-only browser jobs for public web content."""
 import argparse, hashlib, json, pathlib, re, urllib.parse, urllib.request, zipfile
+import ipaddress, socket, socketserver, select, threading
+from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -16,14 +18,87 @@ DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge dem
 <p id=result>Ready</p><label><input id=check type=checkbox> Include assets</label><select id=quality><option value=low>Low</option><option value=high>High</option></select><table id=items><tr><th>Asset</th><th>Type</th></tr><tr><td>Cube</td><td>GLB</td></tr></table><a id=download href="#" download="demo.txt">Download demo file</a>
 <script>document.querySelector('#search').onclick=()=>document.querySelector('#result').textContent='Search: '+document.querySelector('#query').value; document.querySelector('#download').href=URL.createObjectURL(new Blob(['BrowserBridge demo asset'],{type:'text/plain'}));</script></body></html>"""
 
+def public_ip(value):
+    ip = ipaddress.ip_address(value.split("%")[0])
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+
 def allowed(url):
     try:
         u = urllib.parse.urlsplit(url)
         h = (u.hostname or "").rstrip(".").lower()
-        return (u.scheme == "https" and not u.username and not u.password and u.port in (None,443)
-                and (h == "demo.browserbridge.invalid" or any(h == d or h.endswith("." + d) for d in CONFIG["allowed_domains"])))
-    except ValueError:
+        if u.scheme != "https" or u.username or u.password or u.port not in (None, 443):
+            return False
+        if h == "demo.browserbridge.invalid":
+            return True
+        try:
+            return public_ip(h)
+        except ValueError:
+            pass
+        return ("." in h and not h.endswith((".localhost", ".local", ".internal", ".invalid", ".test", ".onion", ".home.arpa"))
+                and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                        for label in h.encode("idna").decode("ascii").split(".")))
+    except (ValueError, UnicodeError):
         return False
+
+# Pin the actual outbound connection to a checked public address. This also
+# applies to subresources, redirects and DNS changes, not just the initial URL.
+class PublicTunnel(socketserver.StreamRequestHandler):
+    def handle(self):
+        self.connection.settimeout(15)
+        try:
+            line = self.rfile.readline(8192).decode("ascii").strip().split()
+            if len(line) != 3 or line[0] != "CONNECT":
+                return
+            target = line[1]
+            if not allowed("https://" + target) or urllib.parse.urlsplit("https://" + target).port != 443:
+                return
+            host = urllib.parse.urlsplit("https://" + target).hostname
+            if host == "demo.browserbridge.invalid":
+                return
+            for _ in range(100):
+                header = self.rfile.readline(8192)
+                if header in (b"\r\n", b"\n"): break
+                if not header: return
+            else: return
+            addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            if not addresses or any(not public_ip(a[4][0]) for a in addresses):
+                return
+            upstream = None
+            for family, kind, proto, _, addr in addresses:
+                candidate = socket.socket(family, kind, proto)
+                candidate.settimeout(8)
+                try:
+                    candidate.connect(addr)
+                    upstream = candidate
+                    break
+                except OSError:
+                    candidate.close()
+            if upstream is None: return
+            with upstream:
+                self.connection.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                upstream.settimeout(30)
+                while True:
+                    readable, _, _ = select.select([self.connection, upstream], [], [], 45)
+                    if not readable: return
+                    for source in readable:
+                        data = source.recv(65536)
+                        if not data: return
+                        (upstream if source is self.connection else self.connection).sendall(data)
+        except (OSError, ValueError, UnicodeError):
+            return
+
+@contextmanager
+def public_proxy():
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), PublicTunnel) as server:
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield "http://127.0.0.1:" + str(server.server_address[1])
+        finally:
+            server.shutdown()
 
 def checked_url(url):
     if not isinstance(url,str) or len(url)>4000 or not allowed(url):
@@ -79,9 +154,9 @@ class CheckedRedirect(urllib.request.HTTPRedirectHandler):
         checked_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def direct_download(url, target, remaining):
+def direct_download(url, target, remaining, proxy=None):
     checked_url(url)
-    opener = urllib.request.build_opener(CheckedRedirect())
+    opener = urllib.request.build_opener(CheckedRedirect(), urllib.request.ProxyHandler({"https": proxy} if proxy else {}))
     request = urllib.request.Request(url, headers={"User-Agent":"BrowserBridge/2.0","Accept-Encoding":"identity"})
     size=0; digest=hashlib.sha256()
     try:
@@ -139,8 +214,8 @@ def snapshot(page, ctx, out, number):
 
 def run(job,out):
     results=[]; manifest=[]; total=0; diagnostics=[]
-    with sync_playwright() as p:
-        browser=p.chromium.launch(headless=True,args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
+    with public_proxy() as proxy, sync_playwright() as p:
+        browser=p.chromium.launch(headless=True, proxy={"server":proxy,"bypass":"<-loopback>"}, args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"])
         try:
             ctx=browser.new_context(viewport={"width":1365,"height":850},service_workers="block",accept_downloads=True)
             ctx.set_default_timeout(12000)
@@ -207,7 +282,7 @@ def run(job,out):
                     elif a=="download_url":
                         if len(manifest)>=MAX_DOWNLOADS or any(f["name"].lower()==s["name"].lower() for f in manifest): raise ValueError("Download count or duplicate")
                         folder=out/"files"; folder.mkdir(exist_ok=True)
-                        size,digest,final_url=direct_download(s["url"],folder/s["name"],MAX_BYTES-total)
+                        size,digest,final_url=direct_download(s["url"],folder/s["name"],MAX_BYTES-total,proxy)
                         total+=size
                         manifest.append({"name":s["name"],"url":final_url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     elif a=="download":
