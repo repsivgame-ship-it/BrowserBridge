@@ -26,7 +26,7 @@ A job has an id and an ordered steps array (max 40). Example: see jobs/request.j
 - download: selector, name (public permitted download)
 - assert_text: text
 
-The runner takes a screenshot and a page snapshot after each step; snapshots contain visible text, links and controls. Browser clicks can trigger navigation and open tabs. Use tab with the reported index to switch. Only GET/HEAD network requests are enabled. Forms that require POST, logins, CAPTCHA and protected downloads are not supported. No arbitrary JavaScript or shell commands are accepted as job inputs. Public HTTPS websites no longer require a domain allowlist. Browser and job downloads use a local outbound proxy that resolves and connects only to checked public IP addresses. Private, loopback and reserved destinations remain blocked. Respect site terms and asset licenses; do not bypass restrictions.
+The runner takes a screenshot and a page snapshot after each step; snapshots contain visible text, links and controls. Browser clicks can trigger navigation and open tabs. Use tab with the reported index to switch. GET/HEAD browsing is the default. Version 3 permits POST and public uploads only to explicitly selected HTTPS origins. Public jobs must not contain credentials, private files or protected resources; CAPTCHA bypass is not supported. No arbitrary JavaScript or shell commands are accepted as job inputs. Public HTTPS websites no longer require a domain allowlist. Browser and job downloads use a local outbound proxy that resolves and connects only to checked public IP addresses. Private, loopback and reserved destinations remain blocked. Respect site terms and asset licenses; do not bypass restrictions.
 
 ## Chat connector usage
 
@@ -62,4 +62,20 @@ Use `{"action":"download_url","url":"https://example.com/asset.glb","name":"asse
 - `links`, `screenshot_full`: no additional fields.
 - `optional: true` on any step records an error as a warning and continues; inspect warnings even when overall ok is true.
 
-Extract/inspect/links return structured text, links, selected values and viewport coordinates (up to 100 matches or 200 links); result files extract-NN.json. Full-page and element screenshots are capped at 3000×16000 pixels. diagnostics.json records up to 100 browser errors. All snapshots and artifacts remain potentially public. No logins, arbitrary JavaScript, protected sources or write requests. The domain allowlist was subsequently removed for public HTTPS browsing; existing read-only restrictions remain. The separate v2 test workflow runs on code changes, leaving jobs/request.json untouched; ordinary jobs still trigger via a commit to that file. See jobs/selftest.json for an example. No persistent session.
+Extract/inspect/links return structured text, links, selected values and viewport coordinates (up to 100 matches or 200 links); result files extract-NN.json. Full-page and element screenshots are capped at 3000×16000 pixels. diagnostics.json records up to 100 browser errors. All snapshots and artifacts remain potentially public. No logins in public jobs, arbitrary JavaScript, or protected sources. Explicitly scoped POST and public uploads are now supported by version 3. The domain allowlist was subsequently removed for public HTTPS browsing; existing read-only restrictions remain. The separate v2 test workflow runs on code changes, leaving jobs/request.json untouched; ordinary jobs still trigger via a commit to that file. See jobs/selftest.json for an example. No persistent session.
+
+## Version 3: uploads, POST and session checkpoints
+
+A public job can opt into writes with `"write_origins": ["https://example.com"]`. Only exact origins are accepted. Ordinary browsing defaults to read-only. Add public files to the dedicated `uploads/` directory, then use `{"action":"upload","selector":"input[type=file]","name":"demo.txt"}` and click the intended submit button. Uploads are limited to 25 MiB per file; arbitrary runner paths are forbidden. This is a staged-file upload, not unrestricted filesystem access. Direct JSON POST: `{"action":"post","url":"https://example.com/api","body":"{\"hello\":1}"}`. JSON requests and responses are bounded to 1 MiB; redirecting a POST is not automatically supported. Only use services you have permission to write to. Results may be public. Other HTTP write methods and WebSockets remain disabled.
+
+Session options:
+- `{"action":"save_tabs"}` writes `session-tabs.json` containing open public URLs (query strings and fragments stripped). Put its `resume_tabs` array at the top level of the next job to reopen them.
+- For local use only, `python bridge.py --job jobs/request.json --out result-1 --session-out ~/.browserbridge/session.json` saves cookies, local storage, IndexedDB and tab URLs. Resume with `python bridge.py --job jobs/next.json --out result-2 --session-in ~/.browserbridge/session.json --session-out ~/.browserbridge/session.json`. This file can contain authentication tokens: keep it private, outside public Git repositories and artifacts; never share it. The CLI refuses these private-session flags on GitHub Actions. Sessions restore storage and tab URLs, not a running browser process or exact JavaScript heap.
+
+### Linux environment
+
+GitHub Actions already uses an ephemeral Ubuntu Linux runner. The new Dockerfile provides a reproducible local Linux/Chromium environment with Xvfb for headed screenshots. Build: `docker build -t browserbridge .`. For a persistent private work volume use `docker volume create bb-work`, then `docker run --rm --init --mount source=bb-work,target=/work browserbridge --job /app/jobs/request.json --out /work/result-1 --session-out /work/session.json`. Use a new result directory for each run. Keep the volume private. A local Docker container is not a permanent cloud desktop. The public job protocol intentionally does not accept arbitrary shell commands.
+
+### Demo hosting
+
+[Chatty Internetlabor](https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/) is a standalone static site in the repository's Pages tree. Deployment depends on GitHub Pages settings and build status.
