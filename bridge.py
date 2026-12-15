@@ -11,7 +11,7 @@ DEMO = "https://demo.browserbridge.invalid/"
 MAX_BYTES = min(CONFIG["max_download_bytes"], 250 * 1024 * 1024)
 MAX_STEPS = 40
 MAX_DOWNLOADS = 10
-ACTIONS = {"upload","post","save_tabs","hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
+ACTIONS = {"upload_post","upload","post","save_tabs","hover","click_text","click_role","check","uncheck","select","scroll_to","wait_for","extract","links","screenshot_full","screenshot_element","inspect","open","click","fill","press","scroll","back","forward","reload","screenshot","snapshot","tab","new_tab","close_tab","wait","download","download_url","assert_text"}
 EXTS = {".html",".htm",".css",".js",".glb",".gltf",".obj",".fbx",".blend",".stl",".zip",".png",".jpg",".jpeg",".webp",".ktx2",".hdr",".exr",".mtl",".bin",".ogg",".wav",".mp3",".usdz",".txt",".pdf",".csv",".json",".svg",".mp4",".webm",".woff2",".tiff",".ply",".7z"}
 DEMO_HTML = """<!doctype html><html><meta charset=utf-8><title>BrowserBridge demo</title>
 <body style="font:20px system-ui;margin:60px;min-height:1800px"><h1>BrowserBridge demo</h1>
@@ -140,7 +140,7 @@ def validate(job):
         if not isinstance(s,dict) or s.get("action") not in ACTIONS:
             raise ValueError("Invalid action")
         a=s["action"]
-        required={"upload":{"selector","name"},"post":{"url","body"},"save_tabs":set(),"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
+        required={"upload_post":{"url","name","field"},"upload":{"selector","name"},"post":{"url","body"},"save_tabs":set(),"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
         if a=="click":
             required={"selector"} if "selector" in s else {"x","y"}
         if set(s)-{"optional"}!={"action"}|required: raise ValueError("Unexpected step fields")
@@ -149,13 +149,16 @@ def validate(job):
             if k in s and (not isinstance(s[k],str) or not 1<=len(s[k])<=500):
                 raise ValueError("Invalid "+k)
         if a=="click_role" and (s["role"] not in {"button","link","checkbox","radio","tab","menuitem","option","heading"} or not isinstance(s["name"],str) or not 1<=len(s["name"])<=500): raise ValueError("Invalid role or name")
-        if a in ("open","download_url","post"): checked_url(s["url"])
+        if a in ("open","download_url","post","upload_post"): checked_url(s["url"])
         if a=="post":
             if origin(s["url"]) not in destinations: raise ValueError("POST origin must be explicitly approved")
             if not isinstance(s["body"],str) or len(s["body"].encode("utf-8"))>1024*1024:
                 raise ValueError("POST body exceeds 1 MiB")
             json.loads(s["body"])
-        if a=="upload":
+        if a=="upload_post":
+            if origin(s["url"]) not in destinations: raise ValueError("Upload POST origin must be explicitly approved")
+            if not isinstance(s["field"],str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,60}",s["field"]): raise ValueError("Invalid multipart field")
+        if a in ("upload","upload_post"):
             if not destinations: raise ValueError("Uploads require write_origins")
             if not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]):
                 raise ValueError("Invalid upload filename")
@@ -171,7 +174,36 @@ def validate(job):
 def write_json(path, obj):
     path.write_text(json.dumps(obj,ensure_ascii=False,indent=2),encoding="utf-8")
 
-def route_request(route, write_origins=()):
+def multipart_body(req, staged):
+    # Chromium's request metadata can omit the binary file bytes from multipart
+    # bodies. Restore the selected public file from the controlled staging area.
+    body=req.post_data_buffer or b""
+    content_type=req.headers.get("content-type","")
+    if not content_type.lower().startswith("multipart/form-data"):
+        return body
+    from email.message import Message
+    msg=Message()
+    msg["Content-Type"]=content_type
+    boundary=msg.get_param("boundary")
+    if not boundary or len(boundary)>200: raise ValueError("Invalid multipart boundary")
+    delimiter=b"--"+boundary.encode("ascii")
+    parts=body.split(delimiter)
+    if len(parts)<3: raise ValueError("Browser did not expose multipart envelope; use upload_post")
+    for i,part in enumerate(parts):
+        headers,sep,content=part.partition(b"\r\n\r\n")
+        if not sep: continue
+        match=re.search(rb'filename="([^"]*)"',headers)
+        if not match or not match.group(1): continue
+        filename=match.group(1).decode("utf-8")
+        if filename not in staged: raise ValueError("Unapproved multipart file")
+        data=staged[filename].read_bytes()
+        if delimiter in data: raise ValueError("Multipart boundary collision")
+        parts[i]=headers+sep+data+b"\r\n"
+    body=delimiter.join(parts)
+    if len(body)>26*1024*1024: raise ValueError("POST size limit")
+    return body
+
+def route_request(route, write_origins=(), staged=None):
     req=route.request
     if not allowed(req.url):
         route.abort()
@@ -180,15 +212,20 @@ def route_request(route, write_origins=()):
         if origin(req.url) not in write_origins or len(req.post_data_buffer or b"")>26*1024*1024:
             route.abort()
             return
+        try:
+            body=multipart_body(req,staged or {})
+        except (ValueError,UnicodeError,OSError):
+            route.abort()
+            return
         if origin(req.url)==origin(DEMO):
-            body=req.post_data_buffer or b""
             if urllib.parse.urlsplit(req.url).path=="/upload" and b"BrowserBridge upload fixture" not in body:
                 route.fulfill(status=400,content_type="text/plain",body="Fixture missing")
             else:
                 route.fulfill(status=200,content_type="text/plain",body="BrowserBridge demo POST accepted")
             return
         # Do not let a POST silently follow redirects to a different destination.
-        response=route.fetch(max_redirects=0,timeout=30000)
+        headers={k:v for k,v in req.headers.items() if k.lower() not in ("content-length","transfer-encoding")}
+        response=route.fetch(max_redirects=0,timeout=30000,post_data=body,headers=headers)
         if 300<=response.status<400:
             route.abort()
         else:
@@ -217,6 +254,20 @@ def direct_post(url,body,proxy):
         payload=response.read(1024*1024+1)
         if len(payload)>1024*1024: raise ValueError("POST response exceeds 1 MiB")
         return {"status":response.status,"body":payload.decode("utf-8",errors="replace")[:20000]}
+
+def upload_post(url,name,field,proxy):
+    import uuid, mimetypes
+    file=upload_path(name)
+    data=file.read_bytes()
+    boundary="BrowserBridge-"+uuid.uuid4().hex
+    mime=mimetypes.guess_type(name)[0] or "application/octet-stream"
+    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{name}"\r\nContent-Type: {mime}\r\n\r\n'.encode()+data+f"\r\n--{boundary}--\r\n".encode())
+    opener=urllib.request.build_opener(NoPostRedirect(),urllib.request.ProxyHandler({"https":proxy}))
+    req=urllib.request.Request(url,data=body,headers={"Content-Type":"multipart/form-data; boundary="+boundary,"User-Agent":"BrowserBridge/3.0"},method="POST")
+    with opener.open(req,timeout=30) as response:
+        payload=response.read(1024*1024+1)
+        if len(payload)>1024*1024: raise ValueError("Upload response exceeds 1 MiB")
+        return {"status":response.status,"body":payload.decode("utf-8",errors="replace")[:20000],"name":name,"bytes":len(data)}
 
 def session_tabs(ctx):
     # Public export contains no cookies, query parameters, or URL fragments.
@@ -355,7 +406,8 @@ def run(job,out,private_state=None,private_save=None):
             ctx=browser.new_context(**geometry,service_workers="block",accept_downloads=True)
             ctx.set_default_timeout(12000)
             ctx.set_default_navigation_timeout(30000)
-            ctx.route("**/*",lambda route:route_request(route,job.get("write_origins",[])))
+            staged={}
+            ctx.route("**/*",lambda route:route_request(route,job.get("write_origins",[]),staged))
             ctx.route_web_socket("**/*",lambda ws:ws.close())
             def record(kind, message):
                 if len(diagnostics)<100:
@@ -380,8 +432,12 @@ def run(job,out,private_state=None,private_save=None):
                     elif a=="upload":
                         if origin(page.url) not in job.get("write_origins",[]): raise ValueError("Upload page origin not approved")
                         file=upload_path(s["name"])
+                        staged[file.name]=file
                         page.locator(s["selector"]).set_input_files(str(file))
                         data={"name":file.name,"bytes":file.stat().st_size}
+                    elif a=="upload_post":
+                        data=upload_post(s["url"],s["name"],s["field"],proxy)
+                        write_json(out/f"upload-{i:02d}.json",data)
                     elif a=="post":
                         if origin(s["url"])==origin(DEMO):
                             # Synthetic endpoint for offline integration tests only.
