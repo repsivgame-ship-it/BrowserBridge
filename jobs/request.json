@@ -1,35 +1,29 @@
 {
-  "id": "city-sample-v3-mobile-control-test",
+  "id": "city-sample-source-asset-check-20261216",
   "steps": [
     {
       "action": "open",
-      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/f0cd8a47d3330e94d42c694ed8e2860def4a4137/city-sample-mobile/index.html"
-    },
-    {
-      "action": "click_text",
-      "text": "Open the page",
+      "url": "https://github.com/Mccrae15/City-Sample/tree/main/Content/Map",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000
-    },
-    {
-      "action": "click",
-      "selector": "#settings",
+      "action": "snapshot",
       "optional": true
     },
     {
-      "action": "click",
-      "selector": "#test",
+      "action": "download_url",
+      "url": "https://media.githubusercontent.com/media/Mccrae15/City-Sample/main/Content/Map/Small_City_LVL.umap",
+      "name": "Small_City_LVL.umap",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000
+      "action": "open",
+      "url": "https://www.fab.com/listings/4898e707-7855-404b-af0e-a505ee690e68",
+      "optional": true
     },
     {
-      "action": "snapshot"
+      "action": "snapshot",
+      "optional": true
     }
   ]
 }
