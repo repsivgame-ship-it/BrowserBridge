@@ -1,0 +1,35 @@
+name: City Sample Android preparation checks
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'city-sample-offline/**'
+      - '.github/workflows/city-sample-offline-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 city-sample-offline/prepare_android.py --selftest
+      - name: Test against public project configuration only
+        run: |
+          set -euxo pipefail
+          mkdir -p test-config/Config
+          BASE=https://raw.githubusercontent.com/Mccrae15/City-Sample/main
+          for p in CitySample.uproject Config/DefaultEngine.ini Config/DefaultGame.ini Config/DefaultInput.ini; do
+            curl -fLsS --max-time 30 "$BASE/$p" -o "test-config/$p"
+          done
+          python3 city-sample-offline/prepare_android.py --project test-config --config-only
+          find test-config/Config -type f -print0 | sort -z | xargs -0 sha256sum > before
+          python3 city-sample-offline/prepare_android.py --project test-config --config-only
+          find test-config/Config -type f -print0 | sort -z | xargs -0 sha256sum > after
+          diff -u before after
+          if python3 city-sample-offline/prepare_android.py --project test-config; then
+            echo "Missing assets were accepted"; exit 1
+          fi
+          echo "CONFIG_TEST_OK; no assets or game build published"
