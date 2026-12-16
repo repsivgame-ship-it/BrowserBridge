@@ -7,7 +7,7 @@ adb install -r build/HillbombMobileV2.apk
 adb shell am start -n com.westhaven.hillbomb.v2/.MainActivity
 ready=0
 for i in $(seq 1 48); do
-  logs="$(adb logcat -d -s HillbombV2:I AndroidRuntime:E chromium:E)"
+  logs="$(adb logcat -d -s HillbombV2:D AndroidRuntime:E chromium:E)"
   if grep -q 'HILLBOMB_FRAME_OK' <<<"$logs"; then ready=1;break;fi
   if grep -q 'FATAL EXCEPTION' <<<"$logs";then printf '%s\n' "$logs";exit 1;fi
   sleep 5
