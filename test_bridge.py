@@ -1,6 +1,23 @@
 import unittest
 from bridge import validate, allowed, public_ip
 class ValidationTests(unittest.TestCase):
+    def test_private_mode(self):
+        from bridge import validate_private
+        job={"id":"private-test","steps":[{"action":"fill","selector":"#query","text":"synthetic-test"}]}
+        self.assertEqual(validate_private(job),job)
+        for step in ({"action":"snapshot"},{"action":"screenshot"},{"action":"save_tabs"},{"action":"extract","selector":"body"}):
+            with self.assertRaises(ValueError):
+                validate_private({"id":"private-test","steps":[step]})
+        with self.assertRaises(ValueError):
+            validate_private(dict(job,record_video=True))
+    def test_private_cli_rejects_ci(self):
+        import os, argparse, contextlib, io
+        from unittest.mock import patch
+        from bridge import private_cli
+        output=io.StringIO()
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}), contextlib.redirect_stdout(output):
+            self.assertEqual(private_cli(argparse.Namespace()),1)
+        self.assertIn("local-only",output.getvalue())
     def test_browser_modes(self):
         for mode in ("headless", "visible"):
             self.assertEqual(validate({"id":"mode","browser_mode":mode,"steps":[{"action":"snapshot"}]})["browser_mode"],mode)
