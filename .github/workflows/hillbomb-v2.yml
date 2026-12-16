@@ -1,0 +1,145 @@
+name: HILLBOMB v2 original city tested Android build
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/hillbomb-v2.yml'
+      - 'hillbomb-v2/**'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch original public source into temporary workspace
+        run: |
+          set -euxo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/Aarymanv/hillbomb-sf.git
+          git -C upstream fetch --depth 1 origin 937d362243a56fd7aed001e36dc5051e1959a04d
+          git -C upstream checkout --detach FETCH_HEAD
+          git -C upstream rev-parse HEAD
+          du -sh upstream/public/assets
+          python3 hillbomb-v2/prepare.py upstream
+          cd upstream
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npm run build
+          test -f dist/index.html
+          du -sh dist
+      - name: Check offline build structure
+        run: |
+          set -euxo pipefail
+          test -d upstream/dist/assets/map
+          find upstream/dist/assets/map -type f | wc -l
+          du -sh upstream/dist/assets/map
+          test -f upstream/dist/assets/ASSET_LICENSES.md
+          node --check upstream/src/hb-mobile.js
+          node --check upstream/src/player/input.js
+          echo OFFLINE_SOURCE_STRUCTURE_OK
+      - name: Boot real San Francisco in an offline mobile-browser test
+        run: |
+          set -euxo pipefail
+          cd upstream
+          npm install --no-save --no-audit --no-fund playwright@1.57.0
+          npx playwright install chromium
+          cp ../hillbomb-v2/smoke.cjs .
+          python3 -m http.server 8190 --bind 127.0.0.1 --directory dist > /tmp/hillbomb-http.log 2>&1 &
+          node smoke.cjs
+      - name: Compile Android host and package all local game assets
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -1)"
+          mkdir -p build/classes build/dex build/stage/assets
+          python3 hillbomb-v2/host.py
+          mv upstream/dist build/stage/assets/game
+          cat > build/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.westhaven.hillbomb.v2" android:versionCode="2" android:versionName="0.2">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+            <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+            <application android:label="HILLBOMB Mobile v2" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:usesCleartextTraffic="false" android:allowBackup="false" android:hardwareAccelerated="true" android:largeHeap="true">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          javac -source 8 -target 8 -classpath "$JAR" -d build/classes build/v2/MainActivity.java
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 26 --lib "$JAR" --output build/dex build/classes.jar
+          "$BT/aapt" package -f -M build/AndroidManifest.xml -I "$JAR" -F build/unsigned.apk
+          (cd build/dex && "$BT/aapt" add ../unsigned.apk classes.dex)
+          (cd build/stage && zip -q -1 -r ../unsigned.apk assets)
+          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/test.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=HILLBOMB Personal Test" -keyalg RSA -keysize 2048 -validity 3650
+          "$BT/apksigner" sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/HillbombMobileV2.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose build/HillbombMobileV2.apk
+          python3 - <<'PY'
+          import zipfile, pathlib
+          p=pathlib.Path("build/HillbombMobileV2.apk")
+          with zipfile.ZipFile(p) as z:
+              n=z.namelist()
+              assert "classes.dex" in n
+              assert "assets/game/index.html" in n
+              assert any(x.startswith("assets/game/assets/map/") for x in n)
+              print("APK_VERIFIED",p.stat().st_size,"bytes",len(n),"entries")
+          PY
+      - name: Prepare emulator acceleration and free temporary build space
+        run: |
+          set -euxo pipefail
+          rm -rf upstream build/stage build/unsigned.apk build/aligned.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          df -h .
+      - name: Android emulator boot and drive test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 10G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash hillbomb-v2/android-smoke.sh
+      - name: Upload APK to unpublished draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="hillbomb-v2-personal-${GITHUB_RUN_ID}"
+          gh release create "$TAG" build/HillbombMobileV2.apk --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "HILLBOMB Mobile v2 - personal test (DO NOT PUBLISH)" --notes "Unpublished personal Android test. Original game by Aarymanv. No redistribution permission established. Do not publish this draft."
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,url,assets > release.json
+          python3 - <<'PY'
+          import json, pathlib
+          j=json.load(open("release.json"))
+          assert j["isDraft"] is True
+          a=next(x for x in j["assets"] if x["name"]=="HillbombMobileV2.apk")
+          assert a["size"]==pathlib.Path("build/HillbombMobileV2.apk").stat().st_size
+          print("DRAFT_APK_VERIFIED",json.dumps(j))
+          PY
+          URL=$(jq -r '.assets[] | select(.name=="HillbombMobileV2.apk") | .url' release.json)
+          STATUS=$(curl -sS -o /dev/null --max-time 25 -w '%{http_code}' "$URL" || true)
+          echo "Anonymous asset HTTP status: $STATUS"
+          case "$STATUS" in
+            401|403|404) echo "DRAFT_ACCESS_RESTRICTED" ;;
+            *) gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes; echo "Cannot confirm restricted access; draft deleted"; exit 1 ;;
+          esac
