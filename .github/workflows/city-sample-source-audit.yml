@@ -1,0 +1,62 @@
+name: City Sample source audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/city-sample-source-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Inspect source tree and verify actual mesh payload availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_LFS_SKIP_SMUDGE=1
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/Mccrae15/City-Sample.git source
+          cd source
+          git rev-parse HEAD
+          git ls-tree -r --name-only HEAD > /tmp/city-paths.txt
+          python3 - <<'PY'
+          import collections, pathlib, re
+          paths=pathlib.Path('/tmp/city-paths.txt').read_text().splitlines()
+          print('CITY_TREE_COUNT',len(paths))
+          print('CITY_EXTENSIONS',collections.Counter(pathlib.Path(p).suffix.lower() for p in paths).most_common(20))
+          print('CITY_MAPS',[p for p in paths if p.endswith('.umap')][:25])
+          print('EXPORTED_FORMATS',[p for p in paths if p.lower().endswith(('.glb','.gltf','.fbx','.obj','.usd','.usdc'))][:30])
+          for label,pat in [('map',r'Small_City_LVL\.umap$'),('mesh',r'/SM_[^/]*\.uasset$'),('texture',r'/T_[^/]*\.uasset$')]:
+              m=[p for p in paths if re.search(pat,p,re.I)]
+              if m:
+                  pathlib.Path('/tmp/city-'+label).write_text(m[0])
+                  print('CITY_SELECTED',label,m[0])
+          PY
+          python3 - <<'PY'
+          import subprocess,pathlib,urllib.request,urllib.parse,hashlib
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          for kind in ('map','mesh','texture'):
+              file=pathlib.Path('/tmp/city-'+kind)
+              if not file.exists(): continue
+              p=file.read_text()
+              pointer=subprocess.check_output(['git','show','HEAD:'+p])
+              print('CITY_POINTER',kind,pointer[:180].decode('utf-8','replace'),flush=True)
+              if not pointer.startswith(b'version https://git-lfs.github.com/spec/v1'):continue
+              meta=dict(line.split(' ',1) for line in pointer.decode().splitlines() if ' ' in line)
+              size=int(meta['size'])
+              if size>16*1024*1024:
+                  print('CITY_PAYLOAD',kind,'skipped sample >16MiB',flush=True);continue
+              url='https://media.githubusercontent.com/media/Mccrae15/City-Sample/'+sha+'/'+urllib.parse.quote(p)
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'CitySampleSourceAudit/1'}),timeout=30) as f:
+                      data=f.read(size+1)
+                  valid=len(data)==size and hashlib.sha256(data).hexdigest()==meta['oid'].split(':')[1]
+                  print('CITY_PAYLOAD',kind,'verified' if valid else 'mismatch',len(data),'header',data[:4].hex(),flush=True)
+              except Exception as e:
+                  print('CITY_PAYLOAD',kind,'unavailable',str(e),flush=True)
+          PY
+          echo "Checking anonymous Unreal container access"
+          curl -sS -o /dev/null -w 'UE_REGISTRY_HTTP %{http_code}\n' --max-time 20 https://ghcr.io/v2/epicgames/unreal-engine/manifests/dev-5.3 || true
+          df -h .
+          free -h
