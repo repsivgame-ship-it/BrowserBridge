@@ -83,3 +83,14 @@ GitHub Actions already uses an ephemeral Ubuntu Linux runner. The new Dockerfile
 ## Local unlimited mode
 
 Run `python bridge.py --job jobs/request.json --out result-unlimited --unlimited` (or pass the same flag to the Docker entrypoint). This removes BrowserBridge's local artificial caps on transfer sizes, numbers of steps/downloads/tabs, and explicit waits. Available RAM, disk space, browser constraints and remote service limits still apply. JSON response previews remain abbreviated; safety checks, destination permissions, and ordinary network timeouts remain active. GitHub Actions retains resource budgets and rejects this local-only flag. Large uploads and POST responses may consume substantial RAM.
+
+
+## Local private mode
+
+Run `python bridge.py --private --job -` on a trusted local machine and pass a JSON job on stdin (not as a command-line argument or committed file). This is an ephemeral mode: no per-step screenshots, snapshots, videos, exports, detailed diagnostics, or saved cookies. Only a minimal step-success summary is printed. The existing network and explicit write-origin rules still apply. The mode refuses CI/GitHub Actions and cannot be invoked from the public job editor. Do not use shared terminals, shell history, public repositories or external logging for sensitive inputs. The operating system and destination website may still retain data; this is not an anonymity or encryption guarantee. Complete any human verification yourself; no CAPTCHA bypass. No private remote runner is provisioned by this change.
+
+Example with synthetic data only:
+
+```sh
+printf '%s' '{"id":"local-demo","steps":[{"action":"open","url":"https://demo.browserbridge.invalid/"},{"action":"fill","selector":"#query","text":"demo"},{"action":"click","selector":"#search"},{"action":"assert_text","text":"Search: demo"}]}' | python bridge.py --private --job -
+```
