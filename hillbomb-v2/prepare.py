@@ -49,7 +49,7 @@ sub("src/main.js","} catch (err) { console.warn('[boot] hidden precompile', err)
 sub("src/main.js","try { frame(1 / 60); frame(1 / 60); }","try { if (!params.has('mobile')) { frame(1 / 60); frame(1 / 60); } }")
 sub("src/main.js","try { await texWarm.flush(); }","try { if (!params.has('mobile')) await texWarm.flush(); }")
 sub("src/main.js","setLoad(1, 'Ready');","window.__hbReady = true;\nsetLoad(1, 'Ready');")
-sub("src/main.js","const t0 = performance.now(); G.dynres?.begin(); frame(dt);","const t0 = performance.now(); G.dynres?.begin(); frame(dt); window.__hbFrames=(window.__hbFrames||0)+1;")
+sub("src/main.js","const t0 = performance.now(); G.dynres?.begin(); frame(dt);","const t0 = performance.now(); G.dynres?.begin(); frame(dt); window.__hbFrames=(window.__hbFrames||0)+1; if(window.__hbFrames===2){console.info('HILLBOMB_FRAME_OK');window.__hbStartPos={x:G.player.pos.x,z:G.player.pos.z}} if(window.__hbStartPos&&!window.__hbMoveLogged&&Math.hypot(G.player.pos.x-window.__hbStartPos.x,G.player.pos.z-window.__hbStartPos.z)>.35){window.__hbMoveLogged=true;console.info('HILLBOMB_DRIVE_OK')}")
 # Half-float color buffers aren't available on all mobile GPUs.
 sub("src/render/post.js","type: THREE.HalfFloatType, samples: useAO ? 0 : quality.msaa","type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: useAO ? 0 : quality.msaa")
 # Use the original base scene + color output. Reduce post-processing passes on the mobile low preset.
