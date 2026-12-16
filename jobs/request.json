@@ -1,68 +1,103 @@
 {
-  "id": "browserbridge-v3-retest",
-  "browser_mode": "visible",
-  "write_origins": [
-    "https://demo.browserbridge.invalid",
-    "https://httpbin.org"
-  ],
+  "id": "block-city-gameplay-20261216",
+  "record_video": true,
   "steps": [
     {
       "action": "open",
-      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/internetlabor/",
-      "optional": true
+      "url": "https://html-classic.itch.zone/html/19477750/index.html?v=1790735032"
     },
     {
-      "action": "assert_text",
-      "text": "Das Internet ist ein",
-      "optional": true
-    },
-    {
-      "action": "click_role",
-      "role": "button",
-      "name": "Neue Projektidee",
-      "optional": true
-    },
-    {
-      "action": "assert_text",
-      "text": "Entwirf eine Stadt",
-      "optional": true
-    },
-    {
-      "action": "save_tabs",
-      "optional": true
-    },
-    {
-      "action": "open",
-      "url": "https://demo.browserbridge.invalid/"
-    },
-    {
-      "action": "upload",
-      "selector": "#file",
-      "name": "demo.txt"
+      "action": "wait",
+      "ms": 3000
     },
     {
       "action": "click_role",
       "role": "button",
-      "name": "Upload demo",
+      "name": "Free roam",
       "optional": true
     },
     {
-      "action": "assert_text",
-      "text": "BrowserBridge demo POST accepted",
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "click",
+      "x": 675,
+      "y": 410,
       "optional": true
     },
     {
-      "action": "post",
-      "url": "https://httpbin.org/post",
-      "body": "{\"browserbridge\":\"v3 public test\"}",
+      "action": "press",
+      "selector": "body",
+      "key": "w",
+      "hold_ms": 4000,
       "optional": true
     },
     {
-      "action": "upload_post",
-      "url": "https://httpbin.org/post",
-      "name": "demo.txt",
-      "field": "file",
+      "action": "press",
+      "selector": "body",
+      "key": "d",
+      "hold_ms": 1300,
       "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "w",
+      "hold_ms": 4000,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "e",
+      "hold_ms": 100,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "w",
+      "hold_ms": 6000,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "a",
+      "hold_ms": 1200,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "w",
+      "hold_ms": 5000,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "Space",
+      "hold_ms": 400,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "d",
+      "hold_ms": 1400,
+      "optional": true
+    },
+    {
+      "action": "press",
+      "selector": "body",
+      "key": "w",
+      "hold_ms": 5000,
+      "optional": true
+    },
+    {
+      "action": "screenshot"
     }
   ]
 }
