@@ -1,3 +1,12 @@
 __pycache__/
 result/
 .venv/
+
+# Defense in depth: private local files must not be committed.
+.browserbridge-private/
+private-jobs/
+private-results/
+*.session.json
+.env
+.env.*
+!.env.example
