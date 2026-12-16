@@ -1,103 +1,37 @@
 {
-  "id": "block-city-gameplay-20261216",
-  "record_video": true,
+  "id": "public-free-llm-connectivity-20261216",
+  "write_origins": [
+    "https://blockrun.ai",
+    "https://ai-gateway.kilo.ai",
+    "https://oai.endpoints.kepler.ai.cloud.ovh.net"
+  ],
   "steps": [
     {
+      "action": "post",
+      "url": "https://blockrun.ai/api/v1/chat/completions",
+      "body": "{\"model\":\"nvidia/nemotron-3.5-lightning\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
+      "optional": true
+    },
+    {
+      "action": "post",
+      "url": "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+      "body": "{\"model\":\"kilo-auto/free\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
+      "optional": true
+    },
+    {
+      "action": "post",
+      "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
+      "body": "{\"model\":\"gpt-oss-20b\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
+      "optional": true
+    },
+    {
       "action": "open",
-      "url": "https://html-classic.itch.zone/html/19477750/index.html?v=1790735032"
-    },
-    {
-      "action": "wait",
-      "ms": 3000
-    },
-    {
-      "action": "click_role",
-      "role": "button",
-      "name": "Free roam",
+      "url": "https://oai.aihorde.net/v1/models",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 1500
-    },
-    {
-      "action": "click",
-      "x": 675,
-      "y": 410,
+      "action": "snapshot",
       "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "w",
-      "hold_ms": 4000,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "d",
-      "hold_ms": 1300,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "w",
-      "hold_ms": 4000,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "e",
-      "hold_ms": 100,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "w",
-      "hold_ms": 6000,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "a",
-      "hold_ms": 1200,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "w",
-      "hold_ms": 5000,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "Space",
-      "hold_ms": 400,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "d",
-      "hold_ms": 1400,
-      "optional": true
-    },
-    {
-      "action": "press",
-      "selector": "body",
-      "key": "w",
-      "hold_ms": 5000,
-      "optional": true
-    },
-    {
-      "action": "screenshot"
     }
   ]
 }
