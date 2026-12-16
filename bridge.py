@@ -128,10 +128,12 @@ def upload_path(name):
     return p
 
 def validate(job):
-    if not isinstance(job,dict) or not {"id","steps"} <= set(job) <= {"id","steps","browser_mode","write_origins","resume_tabs"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
+    if not isinstance(job,dict) or not {"id","steps"} <= set(job) <= {"id","steps","browser_mode","write_origins","resume_tabs","record_video"} or not isinstance(job["id"],str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}",job["id"]):
         raise ValueError("Invalid job id or fields")
     if job.get("browser_mode","headless") not in ("headless","visible"):
         raise ValueError("Invalid browser_mode; expected headless or visible")
+    if type(job.get("record_video",False)) is not bool: raise ValueError("Invalid record_video flag")
+    if job.get("record_video") and job.get("browser_mode","headless")!="headless": raise ValueError("Video requires headless mode")
     destinations=job.get("write_origins",[])
     if not isinstance(destinations,list) or len(destinations)>8 or any(not isinstance(x,str) or x!=origin(x) for x in destinations):
         raise ValueError("write_origins must contain exact public HTTPS origins")
@@ -148,7 +150,7 @@ def validate(job):
         required={"upload_post":{"url","name","field"},"upload":{"selector","name"},"post":{"url","body"},"save_tabs":set(),"open":{"url"},"fill":{"selector","text"},"press":{"selector","key"},"scroll":{"dy"},"tab":{"index"},"wait":{"ms"},"download":{"selector","name"},"download_url":{"url","name"},"assert_text":{"text"},"hover":{"selector"},"click_text":{"text"},"click_role":{"role","name"},"check":{"selector"},"uncheck":{"selector"},"select":{"selector","value"},"scroll_to":{"selector"},"wait_for":{"selector","ms"},"extract":{"selector"},"inspect":{"selector"},"screenshot_element":{"selector"}}.get(a,set())
         if a=="click":
             required={"selector"} if "selector" in s else {"x","y"}
-        if set(s)-{"optional"}!={"action"}|required: raise ValueError("Unexpected step fields")
+        if set(s)-({"optional","hold_ms"} if a=="press" else {"optional"})!={"action"}|required: raise ValueError("Unexpected step fields")
         if "optional" in s and type(s["optional"]) is not bool: raise ValueError("Invalid optional flag")
         for k in ("selector","text","key","role","value"):
             if k in s and (not isinstance(s[k],str) or not 1<=len(s[k])<=500):
@@ -167,7 +169,8 @@ def validate(job):
             if not destinations: raise ValueError("Uploads require write_origins")
             if not isinstance(s["name"],str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}",s["name"]):
                 raise ValueError("Invalid upload filename")
-        if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace"}: raise ValueError("Key not allowed")
+        if a=="press" and s["key"] not in {"Enter","Tab","Escape","ArrowDown","ArrowUp","ArrowLeft","ArrowRight","Space","Backspace","w","a","s","d","e","m","Shift"}: raise ValueError("Key not allowed")
+        if a=="press" and "hold_ms" in s and (type(s["hold_ms"]) is not int or not 0<=s["hold_ms"]<=8000): raise ValueError("Invalid hold_ms")
         for k,lo,hi in (("x",0,1439 if job.get("browser_mode")=="visible" else 1364),("y",0,999 if job.get("browser_mode")=="visible" else 849),("dy",-5000,5000),("ms",0,float("inf") if UNLIMITED else 15000),("index",0,float("inf") if UNLIMITED else MAX_TABS-1)):
             if k in s and (type(s[k]) is not int or not lo<=s[k]<=hi): raise ValueError("Invalid "+k)
         if not UNLIMITED and a=="wait" and s["ms"]>3000: raise ValueError("Wait exceeds 3000 ms")
@@ -408,6 +411,7 @@ def run(job,out,private_state=None,private_save=None):
         try:
             geometry={"no_viewport":True} if visible else {"viewport":{"width":1365,"height":850}}
             if private_state: geometry["storage_state"]=private_state["storage_state"]
+            if job.get("record_video"): geometry.update(record_video_dir=str(out/"video"),record_video_size={"width":960,"height":600})
             ctx=browser.new_context(**geometry,service_workers="block",accept_downloads=True)
             ctx.set_default_timeout(12000)
             ctx.set_default_navigation_timeout(30000)
@@ -480,7 +484,7 @@ def run(job,out,private_state=None,private_save=None):
                         name=f"element-{i:02d}.png"; element.screenshot(path=str(out/name),timeout=12000,animations="disabled")
                         data={"file":name}
                     elif a=="fill": page.locator(s["selector"]).fill(s["text"])
-                    elif a=="press": page.locator(s["selector"]).press(s["key"])
+                    elif a=="press": page.locator(s["selector"]).press(s["key"],delay=s.get("hold_ms",0))
                     elif a=="scroll": page.mouse.wheel(0,s["dy"])
                     elif a=="back": page.go_back(wait_until="domcontentloaded")
                     elif a=="forward": page.go_forward(wait_until="domcontentloaded")
@@ -528,6 +532,7 @@ def run(job,out,private_state=None,private_save=None):
                     except Exception: pass
                     if not s.get("optional",False): break
             if private_save: private_session_write(private_save,ctx)
+            if job.get("record_video"): ctx.close()
         finally:
             browser.close()
     if manifest:
