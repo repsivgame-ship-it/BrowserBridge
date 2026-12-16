@@ -1,0 +1,41 @@
+name: Browser API compatibility test
+on:
+  push:
+    paths:
+      - '.github/workflows/browser-api-compat.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: |
+          cat > /tmp/test.py <<'PY'
+          import asyncio, threading, http.server, json, urllib.request, urllib.error
+          from playwright.async_api import async_playwright
+          routes=[
+            ('BlockRun','https://blockrun.ai/api/v1/chat/completions','nvidia/nemotron-3.5-lightning'),
+            ('Kilo','https://ai-gateway.kilo.ai/api/v1/chat/completions','kilo-auto/free'),
+            ('OVH','https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions','gpt-oss-20b'),
+            ('Horde','https://oai.aihorde.net/v1/chat/completions','koboldcpp/Apertus-v1.5-8B')]
+          threading.Thread(target=http.server.HTTPServer(('127.0.0.1',15061),http.server.SimpleHTTPRequestHandler).serve_forever,daemon=True).start()
+          async def main():
+            async with async_playwright() as p:
+              browser=await p.chromium.launch(args=['--no-sandbox'])
+              page=await browser.new_page()
+              page.on('console',lambda msg: print('CONSOLE',msg.text))
+              await page.goto('http://127.0.0.1:15061')
+              for name,url,model in routes:
+                try:
+                  req=urllib.request.Request(url,method='OPTIONS',headers={'Origin':'http://127.0.0.1:15061','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type'})
+                  with urllib.request.urlopen(req,timeout=10) as r: print('PREFLIGHT',name,r.status,dict(r.headers))
+                except Exception as e: print('PREFLIGHT',name,str(e))
+              results=await page.evaluate("""async routes=>await Promise.all(routes.flatMap(([name,url,model])=>['application/json','text/plain'].map(async type=>{try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':type},body:JSON.stringify({model,messages:[{role:'user',content:'Reply only with Paris.'}],max_tokens:256}),signal:AbortSignal.timeout(18000)});return {name,type,status:r.status,body:(await r.text()).slice(0,1000)}}catch(e){return {name,type,error:String(e)}}})))""",routes)
+              print('BROWSER_RESULT',json.dumps(results))
+              await browser.close()
+          asyncio.run(main())
+          PY
+          python /tmp/test.py
