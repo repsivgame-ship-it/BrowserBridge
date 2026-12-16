@@ -1,0 +1,56 @@
+name: City Sample Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'city-sample-android/**'
+      - '.github/workflows/city-sample-android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and sign Android test app
+        shell: bash
+        run: |
+          set -euxo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          JAR="$(find "$SDK/platforms" -name android.jar | sort -V | tail -1)"
+          test -f "$JAR"
+          mkdir -p build/classes build/dex
+          cat > build/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.citysample.mobile" android:versionCode="1" android:versionName="1.0">
+            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="City Sample Mobile" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:usesCleartextTraffic="false" android:allowBackup="false" android:hardwareAccelerated="true">
+              <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          javac -source 8 -target 8 -classpath "$JAR" -d build/classes city-sample-android/MainActivity.java
+          jar cf build/classes.jar -C build/classes .
+          "$BT/d8" --min-api 26 --lib "$JAR" --output build/dex build/classes.jar
+          "$BT/aapt" package -f -M build/AndroidManifest.xml -I "$JAR" -F build/unsigned.apk
+          (cd build/dex && "$BT/aapt" add ../unsigned.apk classes.dex)
+          "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
+          keytool -genkeypair -keystore build/test.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=City Sample Test" -keyalg RSA -keysize 2048 -validity 3650
+          "$BT/apksigner" sign --ks build/test.keystore --ks-pass pass:android --key-pass pass:android --out build/CitySampleMobile.apk build/aligned.apk
+          "$BT/apksigner" verify --verbose build/CitySampleMobile.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CitySampleMobile-APK
+          path: build/CitySampleMobile.apk
+          if-no-files-found: error
+          retention-days: 7
