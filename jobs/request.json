@@ -1,37 +1,48 @@
 {
-  "id": "public-free-llm-connectivity-20261216",
-  "write_origins": [
-    "https://blockrun.ai",
-    "https://ai-gateway.kilo.ai",
-    "https://oai.endpoints.kepler.ai.cloud.ovh.net"
-  ],
+  "id": "public-city-sample-check-20261216",
   "steps": [
     {
-      "action": "post",
-      "url": "https://blockrun.ai/api/v1/chat/completions",
-      "body": "{\"model\":\"nvidia/nemotron-3.5-lightning\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
-      "optional": true
-    },
-    {
-      "action": "post",
-      "url": "https://ai-gateway.kilo.ai/api/v1/chat/completions",
-      "body": "{\"model\":\"kilo-auto/free\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
-      "optional": true
-    },
-    {
-      "action": "post",
-      "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-      "body": "{\"model\":\"gpt-oss-20b\",\"messages\":[{\"role\":\"user\",\"content\":\"Antworte auf Deutsch mit einem kurzen Satz: Was ist die Hauptstadt Frankreichs?\"}],\"max_tokens\":256,\"temperature\":0.2}",
-      "optional": true
-    },
-    {
       "action": "open",
-      "url": "https://oai.aihorde.net/v1/models",
+      "url": "https://simplystream.dev/zotq8MQn"
+    },
+    {
+      "action": "snapshot"
+    },
+    {
+      "action": "click_text",
+      "text": "Play in your browser",
       "optional": true
     },
     {
-      "action": "snapshot",
+      "action": "wait",
+      "ms": 3000,
       "optional": true
+    },
+    {
+      "action": "wait",
+      "ms": 3000,
+      "optional": true
+    },
+    {
+      "action": "wait",
+      "ms": 3000,
+      "optional": true
+    },
+    {
+      "action": "wait",
+      "ms": 3000,
+      "optional": true
+    },
+    {
+      "action": "wait",
+      "ms": 3000,
+      "optional": true
+    },
+    {
+      "action": "screenshot"
+    },
+    {
+      "action": "snapshot"
     }
   ]
 }
