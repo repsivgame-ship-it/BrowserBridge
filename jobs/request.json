@@ -1,48 +1,36 @@
 {
-  "id": "public-city-sample-check-20261216",
+  "id": "public-mobile-city-alternatives-20261216",
   "steps": [
     {
       "action": "open",
-      "url": "https://simplystream.dev/zotq8MQn"
-    },
-    {
-      "action": "snapshot"
-    },
-    {
-      "action": "click_text",
-      "text": "Play in your browser",
+      "url": "https://openworld3d.com/",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000,
+      "action": "snapshot",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000,
+      "action": "open",
+      "url": "https://playearth.games/",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000,
+      "action": "snapshot",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000,
+      "action": "open",
+      "url": "https://urbangeoanalytics.com/opengeoworld/",
       "optional": true
     },
     {
-      "action": "wait",
-      "ms": 3000,
+      "action": "snapshot",
       "optional": true
     },
     {
-      "action": "screenshot"
-    },
-    {
-      "action": "snapshot"
+      "action": "screenshot",
+      "optional": true
     }
   ]
 }
