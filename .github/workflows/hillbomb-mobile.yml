@@ -1,4 +1,4 @@
-name: HILLBOMB personal Android test build
+name: HILLBOMB personal APK draft delivery
 on:
   workflow_dispatch:
   push:
@@ -11,6 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,33 +86,27 @@ jobs:
               assert any(x.startswith("assets/game/assets/map/") for x in n)
               print("APK_VERIFIED",p.stat().st_size,"bytes",len(n),"entries")
           PY
-      - name: Encrypt personal test package before artifact upload
+      - name: Upload APK to unpublished draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p delivery
-          cat > /tmp/recipient.pem <<'EOF'
-          -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyhL+dpD8BWStFiASedzV
-          CXoaYDOBYGwOdFh3A2eaH0Dldrgb4xXlKivuftVkTR0oPIVUogeq48iD291AMVm9
-          AWYZJOQcB/NwF2xQP28t5PHe+0XODhCwFsjXyZ91PcwfVoq7UOYaZj43aH/R/WzJ
-          QMoB5YGR1zIKztgDR86R0is0wXY2EoWcXMJsGUq0KEKhhAY5XevOadEdHlPiXgcS
-          c3EWzjkt2vRIvX/5uS4LQRCvD6ZI2GaLAQaQeufjKI3sB93uvJGCN1yPRjhgmi7+
-          VWgLt81/qSEnzUowcmDpBnDUm8kpZQQZRdBqXeYrt9WQGWKYeSwCMkDbQIkZ/dok
-          yvulopCrCq+NXPQ1Z/c0ZteO2DkINm790OFsHiLHZjpr3rn11Rq60j8Mi+OjGfgJ
-          JTLcMc9wvaUO9Sp/Q+2w1LGDu+VPcRMhlTozRYQZxGdG8ZtVCzmENILLZWz/l9SP
-          QTyYqRBNC1lK7iVXuemjJiLxOdXmY/Y7ys5izUqVgHDRAgMBAAE=
-          -----END PUBLIC KEY-----
-          EOF
-          openssl rand -hex 32 > /tmp/pass
-          openssl pkeyutl -encrypt -pubin -inkey /tmp/recipient.pem -pkeyopt rsa_padding_mode:oaep -in /tmp/pass -out delivery/key.enc
-          openssl enc -aes-256-cbc -pbkdf2 -iter 100000 -salt -pass file:/tmp/pass -in build/HillbombMobile.apk -out delivery/HillbombMobile.apk.enc
-          sha256sum build/HillbombMobile.apk | cut -d' ' -f1 > delivery/apk.sha256
-          rm -f /tmp/pass build/HillbombMobile.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hillbomb-personal-encrypted
-          path: delivery/
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
+          TAG="hillbomb-personal-${GITHUB_RUN_ID}"
+          gh release create "$TAG" build/HillbombMobile.apk --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "HILLBOMB Mobile - personal test (DO NOT PUBLISH)" --notes "Unpublished personal Android test. Original game by Aarymanv. No redistribution permission established. Do not publish this draft."
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,url,assets > release.json
+          python3 - <<'PY'
+          import json, pathlib
+          j=json.load(open("release.json"))
+          assert j["isDraft"] is True
+          a=next(x for x in j["assets"] if x["name"]=="HillbombMobile.apk")
+          assert a["size"]==pathlib.Path("build/HillbombMobile.apk").stat().st_size
+          print("DRAFT_APK_VERIFIED",json.dumps(j))
+          PY
+          URL=$(jq -r '.assets[] | select(.name=="HillbombMobile.apk") | .url' release.json)
+          STATUS=$(curl -sS -o /dev/null --max-time 25 -w '%{http_code}' "$URL" || true)
+          echo "Anonymous asset HTTP status: $STATUS"
+          case "$STATUS" in
+            401|403|404) echo "DRAFT_ACCESS_RESTRICTED" ;;
+            *) gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes; echo "Cannot confirm restricted access; draft deleted"; exit 1 ;;
+          esac
