@@ -1,9 +1,14 @@
 {
-  "id": "city-sample-mobile-v2-control-check",
+  "id": "city-sample-v3-mobile-control-test",
   "steps": [
     {
       "action": "open",
-      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/c847e4c30524e2ada3703252d78901f6e29c3153/city-sample-mobile/index.html"
+      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/f0cd8a47d3330e94d42c694ed8e2860def4a4137/city-sample-mobile/index.html"
+    },
+    {
+      "action": "click_text",
+      "text": "Open the page",
+      "optional": true
     },
     {
       "action": "wait",
@@ -11,20 +16,17 @@
     },
     {
       "action": "click",
-      "selector": "#diag",
+      "selector": "#settings",
       "optional": true
     },
     {
-      "action": "click_text",
-      "text": "W 1 Sekunde testen",
+      "action": "click",
+      "selector": "#test",
       "optional": true
     },
     {
       "action": "wait",
       "ms": 3000
-    },
-    {
-      "action": "screenshot"
     },
     {
       "action": "snapshot"
