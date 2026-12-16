@@ -1,27 +1,22 @@
 {
-  "id": "city-mobile-publish-check",
+  "id": "city-sample-mobile-v2-control-check",
   "steps": [
     {
       "action": "open",
-      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/city-sample-mobile/",
+      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/c847e4c30524e2ada3703252d78901f6e29c3153/city-sample-mobile/index.html"
+    },
+    {
+      "action": "wait",
+      "ms": 3000
+    },
+    {
+      "action": "click",
+      "selector": "#diag",
       "optional": true
     },
     {
-      "action": "snapshot",
-      "optional": true
-    },
-    {
-      "action": "open",
-      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/main/city-sample-mobile/index.html",
-      "optional": true
-    },
-    {
-      "action": "snapshot",
-      "optional": true
-    },
-    {
-      "action": "open",
-      "url": "https://htmlpreview.github.io/?https://github.com/repsivgame-ship-it/BrowserBridge/blob/main/city-sample-mobile/index.html",
+      "action": "click_text",
+      "text": "W 1 Sekunde testen",
       "optional": true
     },
     {
@@ -29,8 +24,10 @@
       "ms": 3000
     },
     {
-      "action": "snapshot",
-      "optional": true
+      "action": "screenshot"
+    },
+    {
+      "action": "snapshot"
     }
   ]
 }
