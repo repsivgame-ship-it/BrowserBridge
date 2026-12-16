@@ -1,0 +1,46 @@
+name: Verify CARLA Town10HD GLB
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/carla-town10-glb.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download public CC-BY town archive
+        run: |
+          set -euxo pipefail
+          python3 -m pip install --quiet gdown
+          mkdir -p result
+          gdown 'https://drive.google.com/uc?id=1aXYeQAN_dns9BTasnkJczGuTx0CkX4GV' -O result/town10.zip
+          echo 'f53d08a5086fe39ebb100c67899be6e75289a6e21566f4b5aecfe4bc4269dc08  result/town10.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile, struct, json, pathlib
+          with zipfile.ZipFile('result/town10.zip') as z:
+              print('TOWN_ARCHIVE', [(i.filename,i.file_size) for i in z.infolist()])
+              member=next(n for n in z.namelist() if n.endswith('.glb'))
+              with z.open(member) as f:
+                  magic,version,length=struct.unpack('<4sII',f.read(12))
+                  assert magic==b'glTF' and version==2 and length==z.getinfo(member).file_size
+                  size,typ=struct.unpack('<I4s',f.read(8))
+                  assert typ==b'JSON'
+                  j=json.loads(f.read(size))
+              assert j.get('meshes') and j.get('images')
+              assert any(n.endswith('.xodr') for n in z.namelist())
+              stats={k:len(j.get(k,[])) for k in ('nodes','meshes','materials','images','textures')}
+              stats['glb_bytes']=length
+              stats['source']='https://github.com/SethKitchen/ThreeMojo/blob/main/assets/carla/manifest.json'
+              stats['license']='CC BY 4.0, CARLA Team; converted by ThreeMojo; preserve original attribution and changes'
+              stats['archive_sha256_verified']=True
+              pathlib.Path('result/verification.json').write_text(json.dumps(stats,indent=2))
+              print('TOWN10_VERIFIED',json.dumps(stats))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Town10HD-verification
+          path: result/verification.json
+          if-no-files-found: error
