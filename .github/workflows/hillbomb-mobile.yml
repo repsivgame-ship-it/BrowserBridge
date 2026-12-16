@@ -34,6 +34,16 @@ jobs:
           npm run build
           test -f dist/index.html
           du -sh dist
+      - name: Check offline build structure
+        run: |
+          set -euxo pipefail
+          test -d upstream/dist/assets/map
+          find upstream/dist/assets/map -type f | wc -l
+          du -sh upstream/dist/assets/map
+          test -f upstream/dist/assets/ASSET_LICENSES.md
+          node --check upstream/src/hb-mobile.js
+          node --check upstream/src/player/input.js
+          echo OFFLINE_SOURCE_STRUCTURE_OK
       - name: Compile Android host and package all local game assets
         shell: bash
         run: |
@@ -81,13 +91,15 @@ jobs:
           mkdir -p delivery
           cat > /tmp/recipient.pem <<'EOF'
           -----BEGIN PUBLIC KEY-----
-          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7P1ukY6ttIfZQTB53Ak1
-          VmYhbSi3OFfpuSGAjclvrLhj3SvFw4xcJ1WRQdnv5B1eCetpjBEqlYBrbYcnMXIm
-          dIqXXOhx9RtF4Kr+9u4xREUcVPPq/+CR/3VaMGTjrJ5M3UUcoi+PZB8gL7O/q0VZ
-          WHU8/h1qZ3S36d24QCVeM+/Yrac+fImqm9KDOlcK2p5pT57IllU7IqUbcDixgwn8
-          UUoYMSJfBRFL7XGQQzN87hbwOvZyVS/G2QuxwL+A4J4hRdMo72SDgYQOYTEAyM3C
-          UpZw5O76xypDGSiiyD+ettD/xhYAhfRsjoB4h7rM1A2T6vKQQN2pzIO+od4nQ+aE
-          nQIDAQAB
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAyhL+dpD8BWStFiASedzV
+          CXoaYDOBYGwOdFh3A2eaH0Dldrgb4xXlKivuftVkTR0oPIVUogeq48iD291AMVm9
+          AWYZJOQcB/NwF2xQP28t5PHe+0XODhCwFsjXyZ91PcwfVoq7UOYaZj43aH/R/WzJ
+          QMoB5YGR1zIKztgDR86R0is0wXY2EoWcXMJsGUq0KEKhhAY5XevOadEdHlPiXgcS
+          c3EWzjkt2vRIvX/5uS4LQRCvD6ZI2GaLAQaQeufjKI3sB93uvJGCN1yPRjhgmi7+
+          VWgLt81/qSEnzUowcmDpBnDUm8kpZQQZRdBqXeYrt9WQGWKYeSwCMkDbQIkZ/dok
+          yvulopCrCq+NXPQ1Z/c0ZteO2DkINm790OFsHiLHZjpr3rn11Rq60j8Mi+OjGfgJ
+          JTLcMc9wvaUO9Sp/Q+2w1LGDu+VPcRMhlTozRYQZxGdG8ZtVCzmENILLZWz/l9SP
+          QTyYqRBNC1lK7iVXuemjJiLxOdXmY/Y7ys5izUqVgHDRAgMBAAE=
           -----END PUBLIC KEY-----
           EOF
           openssl rand -hex 32 > /tmp/pass
