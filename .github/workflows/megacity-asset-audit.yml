@@ -1,0 +1,46 @@
+name: Megacity actual asset availability
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/megacity-asset-audit.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify genuine downloadable FBX and texture
+        shell: bash
+        run: |
+          set -eu
+          GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --filter=blob:none --no-checkout https://github.com/Unity-Technologies/megacity-metro.git metro
+          cd metro
+          git ls-tree -r --name-only HEAD > /tmp/metro-paths
+          python3 - <<'PY'
+          import pathlib,subprocess,re,urllib.request,urllib.parse,hashlib
+          paths=pathlib.Path('/tmp/metro-paths').read_text().splitlines()
+          print("METRO_TREE",len(paths))
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          models=[p for p in paths if p.lower().endswith('.fbx')]
+          textures=[p for p in paths if p.lower().endswith(('.png','.tga','.jpg')) and p.startswith('Assets/')]
+          models.sort(key=lambda p: (not bool(re.search('building|facade|street|road|block',p,re.I)),p))
+          textures.sort(key=lambda p: (not bool(re.search('building|facade|street|road|block',p,re.I)),p))
+          print('METRO_COUNTS',len(models),len(textures))
+          print('METRO_EXAMPLES',models[:12])
+          for kind,items in [('fbx',models[:4]),('texture',textures[:3])]:
+              for p in items:
+                  try:
+                      b=subprocess.check_output(['git','show','HEAD:'+p])
+                      if not b.startswith(b'version https://git-lfs.github.com/spec/v1'):print('METRO_NON_LFS',kind,p,len(b));continue
+                      m=dict(x.split(' ',1) for x in b.decode().splitlines())
+                      size=int(m['size'])
+                      if size>24*1024*1024:continue
+                      url='https://media.githubusercontent.com/media/Unity-Technologies/megacity-metro/'+sha+'/'+urllib.parse.quote(p)
+                      with urllib.request.urlopen(url,timeout=12) as f:d=f.read(size+1)
+                      valid=len(d)==size and hashlib.sha256(d).hexdigest()==m['oid'].split(':')[1]
+                      print('METRO_PAYLOAD',kind,p,len(d),'VERIFIED' if valid else 'MISMATCH',flush=True)
+                      if valid:break
+                  except Exception as e:print('METRO_ERROR',kind,p,str(e),flush=True)
+          PY
