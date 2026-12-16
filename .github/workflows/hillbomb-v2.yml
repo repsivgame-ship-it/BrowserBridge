@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/hillbomb-v2.yml'
       - 'hillbomb-v2/**'
+concurrency:
+  group: hillbomb-v2-personal
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
