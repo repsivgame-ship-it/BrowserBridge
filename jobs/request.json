@@ -1,9 +1,9 @@
 {
-  "id": "city-sample-source-asset-check-20261216",
+  "id": "westhaven-cloud-options-public-check",
   "steps": [
     {
       "action": "open",
-      "url": "https://github.com/Mccrae15/City-Sample/tree/main/Content/Map",
+      "url": "https://cloud.google.com/free",
       "optional": true
     },
     {
@@ -11,14 +11,26 @@
       "optional": true
     },
     {
-      "action": "download_url",
-      "url": "https://media.githubusercontent.com/media/Mccrae15/City-Sample/main/Content/Map/Small_City_LVL.umap",
-      "name": "Small_City_LVL.umap",
+      "action": "open",
+      "url": "https://www.ovhcloud.com/de/public-cloud/free-trial/",
+      "optional": true
+    },
+    {
+      "action": "snapshot",
       "optional": true
     },
     {
       "action": "open",
-      "url": "https://www.fab.com/listings/4898e707-7855-404b-af0e-a505ee690e68",
+      "url": "https://vagon.io/ai-agents/codex",
+      "optional": true
+    },
+    {
+      "action": "snapshot",
+      "optional": true
+    },
+    {
+      "action": "open",
+      "url": "https://simplystream.com/docs/build-guides",
       "optional": true
     },
     {
