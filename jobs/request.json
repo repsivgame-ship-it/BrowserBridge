@@ -1,9 +1,9 @@
 {
-  "id": "public-mobile-city-alternatives-20261216",
+  "id": "city-mobile-publish-check",
   "steps": [
     {
       "action": "open",
-      "url": "https://openworld3d.com/",
+      "url": "https://repsivgame-ship-it.github.io/BrowserBridge/city-sample-mobile/",
       "optional": true
     },
     {
@@ -12,7 +12,7 @@
     },
     {
       "action": "open",
-      "url": "https://playearth.games/",
+      "url": "https://raw.githack.com/repsivgame-ship-it/BrowserBridge/main/city-sample-mobile/index.html",
       "optional": true
     },
     {
@@ -21,15 +21,15 @@
     },
     {
       "action": "open",
-      "url": "https://urbangeoanalytics.com/opengeoworld/",
+      "url": "https://htmlpreview.github.io/?https://github.com/repsivgame-ship-it/BrowserBridge/blob/main/city-sample-mobile/index.html",
       "optional": true
+    },
+    {
+      "action": "wait",
+      "ms": 3000
     },
     {
       "action": "snapshot",
-      "optional": true
-    },
-    {
-      "action": "screenshot",
       "optional": true
     }
   ]
