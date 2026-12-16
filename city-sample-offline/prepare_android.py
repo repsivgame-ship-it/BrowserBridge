@@ -6,6 +6,7 @@ import argparse, json, pathlib, re, shutil, subprocess, sys
 from tempfile import TemporaryDirectory
 
 MAP="/Game/Map/Small_City_LVL"
+BIG_MAP="/Game/Map/Big_City_LVL"
 LFS=b"version https://git-lfs.github.com/spec/v1"
 def edit_ini(path, changes, remove_prefixes=(), additions=None):
     text=path.read_text(encoding="utf-8-sig") if path.exists() else ""
@@ -57,7 +58,7 @@ def prepare(project, config_only=False):
     uproject=project/"CitySample.uproject"
     if not uproject.exists():raise RuntimeError("Select the folder containing CitySample.uproject")
     if not config_only:
-        check_asset(project/"Content/Map/Small_City_LVL.umap")
+        check_asset(project/("Content"+MAP.removeprefix("/Game")+".umap"))
         assets=project/"Content/Building"
         if not assets.exists():raise RuntimeError("Missing original building assets")
         count=0
@@ -79,7 +80,7 @@ def prepare(project, config_only=False):
     maps="/Script/EngineSettings.GameMapsSettings"
     system="SystemSettings"
     android="/Script/AndroidRuntimeSettings.AndroidRuntimeSettings"
-    settings={maps:{"GameDefaultMap":MAP+".Small_City_LVL"},render:{
+    settings={maps:{"GameDefaultMap":MAP+"."+MAP.rsplit("/",1)[1]},render:{
         "r.RayTracing":"False","r.DynamicGlobalIlluminationMethod":"0",
         "r.ReflectionMethod":"0","r.Shadow.Virtual.Enable":"0","r.MobileHDR":"True",
         "r.Mobile.ShadingPath":"0","r.Mobile.AllowMovableDirectionalLights":"True",
@@ -141,11 +142,15 @@ if __name__=="__main__":
     a.add_argument("--project",type=pathlib.Path)
     a.add_argument("--engine",type=pathlib.Path)
     a.add_argument("--output",type=pathlib.Path,default=pathlib.Path("CitySampleAndroidBuild"))
+    a.add_argument("--map",choices=["small","big"],default="small",help="Small is a test map; big is the original Matrix city")
     a.add_argument("--config-only",action="store_true",help="Patch configuration without claiming that assets exist; cannot build")
     a.add_argument("--build",action="store_true")
     a.add_argument("--selftest",action="store_true")
     args=a.parse_args()
-    if args.selftest:selftest()
+    if args.map=="big":MAP=BIG_MAP
+    if args.selftest:
+        MAP="/Game/Map/Small_City_LVL"
+        selftest()
     else:
         if not args.project:a.error("--project required")
         if args.build and args.config_only:a.error("--config-only cannot be combined with --build")
