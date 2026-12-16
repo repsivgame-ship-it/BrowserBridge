@@ -1,0 +1,30 @@
+name: Pocket TTS web smoke test
+on:
+  push:
+    paths:
+      - '.github/workflows/pocket-tts-smoke.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - run: |
+          cat > /tmp/test.py <<'PY'
+          import asyncio, threading, http.server
+          from playwright.async_api import async_playwright
+          threading.Thread(target=http.server.HTTPServer(('127.0.0.1',15061),http.server.SimpleHTTPRequestHandler).serve_forever,daemon=True).start()
+          async def main():
+            async with async_playwright() as p:
+              b=await p.chromium.launch(args=['--no-sandbox'])
+              page=await b.new_page()
+              page.on('console',lambda msg: print('WEB',msg.text,flush=True))
+              await page.goto('http://127.0.0.1:15061')
+              print(await page.evaluate("""async()=>{const base='https://huggingface.co/spaces/KevinAHM/pocket-tts-web/resolve/d0c0c79/';const get=async p=>{let r=await fetch(base+p);if(!r.ok)throw Error(p+' '+r.status);return r.text()};let [src,sp]=await Promise.all([get('inference-worker.js'),get('sentencepiece.js')]);let spURL=URL.createObjectURL(new Blob([sp],{type:'text/javascript'}));src=src.replace('const DEFAULT_LANGUAGE = "english_2026-04"','const DEFAULT_LANGUAGE = "german"').replace('./onnx/',base+'onnx/').replace('./sentencepiece.js?v=3',spURL);const w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),{type:'module'});return await new Promise((ok,no)=>{let n=0;const t=setTimeout(()=>no(Error('timeout')),240000);w.onerror=e=>no(Error(e.message));w.onmessage=e=>{let m=e.data;if(m.type==='error')no(Error(m.error));if(m.type==='status'||m.type==='voices_loaded')console.log(JSON.stringify(m));if(m.type==='loaded')w.postMessage({type:'generate',data:{text:'Guten Tag. Ich höre Ihnen zu.',voice:'juergen'}});if(m.type==='audio_chunk')n+=m.data.length;if(m.type==='stream_ended'){clearTimeout(t);w.terminate();ok({samples:n})}};w.postMessage({type:'load'})})}"""))
+              await b.close()
+          asyncio.run(main())
+          PY
+          python /tmp/test.py
