@@ -1,15 +1,17 @@
 {
-  "id": "google-signup-public-readonly-check",
+  "id": "google-signup-visible-page-check",
+  "browser_mode": "visible",
   "steps": [
     {
       "action": "open",
       "url": "https://accounts.google.com/signup"
     },
     {
-      "action": "snapshot"
+      "action": "wait",
+      "ms": 2500
     },
     {
-      "action": "screenshot"
+      "action": "snapshot"
     }
   ]
 }
