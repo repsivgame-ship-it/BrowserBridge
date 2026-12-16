@@ -45,7 +45,7 @@ sub("src/game/quality.js","pixelRatio:0.85,traffic:8,facadeRes:256,texCap:768,mi
 # Avoid expensive boot precompile of every hidden landmark; compile on demand.
 sub("src/main.js","try { renderer.compile(scene, camera); }","try { if (!params.has('mobile')) renderer.compile(scene, camera); }")
 sub("src/main.js","const seen = new Set(), todo = [];","if (!params.has('mobile')) {\n  const seen = new Set(), todo = [];")
-sub("src/main.js","console.log(\`[boot] precompiled \${todo.length} hidden materials\`);","console.log(\`[boot] precompiled \${todo.length} hidden materials\`);\n  }")
+sub("src/main.js","} catch (err) { console.warn('[boot] hidden precompile', err); }","} } catch (err) { console.warn('[boot] hidden precompile', err); }")
 sub("src/main.js","try { frame(1 / 60); frame(1 / 60); }","try { if (!params.has('mobile')) { frame(1 / 60); frame(1 / 60); } }")
 sub("src/main.js","try { await texWarm.flush(); }","try { if (!params.has('mobile')) await texWarm.flush(); }")
 sub("src/main.js","setLoad(1, 'Ready');","window.__hbReady = true;\nsetLoad(1, 'Ready');")
