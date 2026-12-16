@@ -1,0 +1,47 @@
+name: City Sample native LFS verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/city-sample-native-lfs.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test native LFS transfer and alternative source tree
+        shell: bash
+        run: |
+          set -eu
+          export GIT_LFS_SKIP_SMUDGE=1 GIT_TERMINAL_PROMPT=0
+          git clone --depth 1 --filter=blob:none --no-checkout https://github.com/Mccrae15/City-Sample.git source
+          cd source
+          git lfs install --local
+          git ls-tree -r --name-only HEAD > /tmp/paths
+          p=Content/Map/Small_City_LVL.umap
+          printf 'LFS_MAP_POINTER\n'
+          git show "HEAD:$p"
+          set +e
+          timeout 75 git lfs fetch --include="$p" --exclude="" origin HEAD
+          code=$?
+          set -e
+          echo "NATIVE_LFS_EXIT=$code"
+          oid=$(git show "HEAD:$p" | sed -n 's/^oid sha256://p')
+          if [ -f ".git/lfs/objects/${oid:0:2}/${oid:2:2}/$oid" ]; then
+            sha256sum ".git/lfs/objects/${oid:0:2}/${oid:2:2}/$oid"
+            echo "ORIGINAL_MAP_OBJECT_PRESENT"
+          else
+            echo "ORIGINAL_MAP_OBJECT_ABSENT"
+          fi
+          cd ..
+          for repo in 7Yang/CitySample Aquib489/CitySamplejk; do
+            dir="${repo##*/}"
+            if timeout 60 git clone --depth 1 --filter=blob:none --no-checkout "https://github.com/$repo.git" "$dir"; then
+              echo "CANDIDATE=$repo"
+              git -C "$dir" ls-tree HEAD
+              git -C "$dir" ls-tree -r --name-only HEAD | awk '/\.(umap|uasset|glb|gltf|fbx)$/ { n++ } END {print "CANDIDATE_ASSET_COUNT=" n+0}'
+            fi
+          done
+          echo "Verification only; no source files uploaded."
