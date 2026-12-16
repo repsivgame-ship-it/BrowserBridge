@@ -1,41 +1,15 @@
 {
-  "id": "public-city-model-download-discovery",
+  "id": "google-signup-public-readonly-check",
   "steps": [
     {
       "action": "open",
-      "url": "https://3d.hel.ninja/data/mesh/Helsinki3D-MESH_2017_OBJ_2km-250m_ZIP/",
-      "optional": true
+      "url": "https://accounts.google.com/signup"
     },
     {
-      "action": "links",
-      "optional": true
+      "action": "snapshot"
     },
     {
-      "action": "open",
-      "url": "https://3d.hel.ninja/data/mesh/Kalasatama/",
-      "optional": true
-    },
-    {
-      "action": "links",
-      "optional": true
-    },
-    {
-      "action": "open",
-      "url": "https://mint.gg/free-3d-models/new-york-city-block",
-      "optional": true
-    },
-    {
-      "action": "links",
-      "optional": true
-    },
-    {
-      "action": "open",
-      "url": "https://vinish.dev/free-3d-models/usa-cities/new-york-midtown",
-      "optional": true
-    },
-    {
-      "action": "links",
-      "optional": true
+      "action": "screenshot"
     }
   ]
 }
