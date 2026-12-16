@@ -398,7 +398,10 @@ def snapshot(page, ctx, out, number, display=None):
     write_json(out/f"step-{number:02d}.json",state)
     return state
 
-def run(job,out,private_state=None,private_save=None):
+def run(job,out,private_state=None,private_save=None,private_run=False):
+    if private_run:
+        validate_private(job)
+        if private_state or private_save: raise ValueError('Private ephemeral runs do not persist sessions')
     results=[]; manifest=[]; total=0; diagnostics=[]
     visible=job.get("browser_mode","headless")=="visible"
     with virtual_display(visible) as display, public_proxy() as proxy, sync_playwright() as p:
@@ -419,7 +422,7 @@ def run(job,out,private_state=None,private_save=None):
             ctx.route("**/*",lambda route:route_request(route,job.get("write_origins",[]),staged))
             ctx.route_web_socket("**/*",lambda ws:ws.close())
             def record(kind, message):
-                if len(diagnostics)<100:
+                if not private_run and len(diagnostics)<100:
                     diagnostics.append({"kind":kind,"message":str(message)[:500]})
             def watch(page):
                 page.on("pageerror",lambda e:record("pageerror",e))
@@ -524,12 +527,16 @@ def run(job,out,private_state=None,private_save=None):
                         total+=size
                         manifest.append({"name":s["name"],"url":dl.url,"bytes":size,"sha256":digest,"license":"Verify before reuse"})
                     if not UNLIMITED and len(ctx.pages)>MAX_TABS: raise ValueError("Too many tabs")
-                    state=snapshot(page,ctx,out,i,display)
-                    results.append({"step":i,"action":a,"ok":True,"state":state,"data":data})
+                    if private_run:
+                        results.append({"step":i,"action":a,"ok":True})
+                    else:
+                        state=snapshot(page,ctx,out,i,display)
+                        results.append({"step":i,"action":a,"ok":True,"state":state,"data":data})
                 except Exception as e:
-                    results.append({"step":i,"action":a,"ok":False,"optional":s.get("optional",False),"error":str(e)[:800]})
-                    try: results[-1]["state"]=snapshot(page,ctx,out,i,display)
-                    except Exception: pass
+                    results.append({"step":i,"action":a,"ok":False,"optional":s.get("optional",False),"error":"Step failed" if private_run else str(e)[:800]})
+                    if not private_run:
+                        try: results[-1]["state"]=snapshot(page,ctx,out,i,display)
+                        except Exception: pass
                     if not s.get("optional",False): break
             if private_save: private_session_write(private_save,ctx)
             if job.get("record_video"): ctx.close()
@@ -539,8 +546,36 @@ def run(job,out,private_state=None,private_save=None):
         with zipfile.ZipFile(out/"assets.zip","w",zipfile.ZIP_DEFLATED) as z:
             for f in manifest: z.write(out/"files"/f["name"],f["name"])
             z.writestr("manifest.json",json.dumps(manifest,indent=2))
-    write_json(out/"diagnostics.json",diagnostics)
+    if not private_run: write_json(out/"diagnostics.json",diagnostics)
     return {"ok":len(results)==len(job["steps"]) and all(r["ok"] or r.get("optional",False) for r in results),"id":job["id"],"browser_mode":job.get("browser_mode","headless"),"steps":results,"downloads":manifest,"warnings":sum(not r["ok"] for r in results),"diagnostic_count":len(diagnostics)}
+
+PRIVATE_ACTIONS = {"open","click","click_text","click_role","fill","press","scroll","back","forward","reload","tab","new_tab","close_tab","wait","assert_text","hover","check","uncheck","select","scroll_to","wait_for"}
+
+def validate_private(job):
+    validate(job)
+    if job.get("record_video") or any(s["action"] not in PRIVATE_ACTIONS for s in job["steps"]):
+        raise ValueError("Private mode does not permit recording, exports, downloads or direct upload/POST actions")
+    return job
+
+def private_cli(args):
+    import sys
+    if os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"):
+        print("PRIVATE_RESULT {\"ok\":false,\"reason\":\"local-only\"}")
+        return 1
+    if args.job != "-" or args.session_in or args.session_out or args.out != "result":
+        print("PRIVATE_RESULT {\"ok\":false,\"reason\":\"stdin-only; no output or session paths\"}")
+        return 1
+    for name in ("DEBUG", "PWDEBUG", "DEBUG_FILE", "NODE_DEBUG"):
+        os.environ.pop(name,None)
+    try:
+        job=validate_private(json.load(sys.stdin))
+        with tempfile.TemporaryDirectory(prefix="browserbridge-private-") as directory:
+            result=run(job,pathlib.Path(directory),private_run=True)
+        summary={"ok":result["ok"],"steps":[{"step":r["step"],"ok":r["ok"]} for r in result["steps"]]}
+    except Exception:
+        summary={"ok":False,"reason":"Private job failed"}
+    print("PRIVATE_RESULT "+json.dumps(summary),flush=True)
+    return 0 if summary["ok"] else 1
 
 def main():
     global UNLIMITED
@@ -550,7 +585,9 @@ def main():
     ap.add_argument("--unlimited",action="store_true",help="Local only: remove transfer sizes, step counts, download counts, tab counts and explicit wait caps")
     ap.add_argument("--session-in",help="Private local session JSON; never commit or upload")
     ap.add_argument("--session-out",help="Private local session JSON; never commit or upload")
+    ap.add_argument("--private",action="store_true",help="Local ephemeral mode; read job from stdin, no recordings or detailed logs")
     args=ap.parse_args()
+    if args.private: return private_cli(args)
     out=pathlib.Path(args.out); out.mkdir(exist_ok=False)
     try:
         if args.unlimited and os.environ.get("GITHUB_ACTIONS")=="true": raise ValueError("Unlimited mode is local-only; hosted jobs retain resource budgets")
