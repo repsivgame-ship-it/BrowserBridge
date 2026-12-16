@@ -1,0 +1,24 @@
+name: Download public alternative city model
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'city-sample-offline/get_public_alternative.py'
+      - '.github/workflows/public-city-model.yml'
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 city-sample-offline/get_public_alternative.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-city-alternative-NOT-City-Sample
+          path: city-download/
+          if-no-files-found: error
+          retention-days: 7
