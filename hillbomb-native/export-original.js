@@ -8,7 +8,9 @@ export async function exportOriginalDistrict(scene,world,options={}){
   const center=options.center||world.spawn;
   const radius=options.radius||600;
   scene.updateMatrixWorld(true);
-  const out=new THREE.Scene();
+  const tiles=new Map();
+  const tileSize=128;
+  const outputFiles=[];
   const stats={sourceMeshes:0,triangles:0,instances:0,shaderMaterials:0,unsupported:0};
   const bounds=new THREE.Box3(), area=new THREE.Box3(new THREE.Vector3(center.x-radius,-1000,center.z-radius),new THREE.Vector3(center.x+radius,2000,center.z+radius));
   const transform=new THREE.Matrix4(),shift=new THREE.Matrix4().makeTranslation(-center.x,0,-center.z);
@@ -37,25 +39,66 @@ export async function exportOriginalDistrict(scene,world,options={}){
     const m=Array.isArray(o.material)?o.material.map(x=>material(x,clone)):material(o.material,clone);
     const n=o.isInstancedMesh?o.count:1;
     const tmp=new THREE.Matrix4();
+    const localBounds=new THREE.Box3();
+    if(!g.boundingBox)g.computeBoundingBox();
     for(let i=0;i<n;i++){
       if(o.isInstancedMesh){o.getMatrixAt(i,tmp);transform.multiplyMatrices(o.matrixWorld,tmp)}else transform.copy(o.matrixWorld);
+      localBounds.copy(g.boundingBox).applyMatrix4(transform);
+      if(!localBounds.intersectsBox(area))continue;
+      const p=localBounds.getCenter(new THREE.Vector3());
+      const tileKey=Math.floor((p.x-center.x)/tileSize)+','+Math.floor((p.z-center.z)/tileSize);
+      if(!tiles.has(tileKey))tiles.set(tileKey,[]);
       const q=transform.clone().premultiply(shift);
       const b=new THREE.Mesh(clone,m);b.name=o.name||'original-mesh';b.matrix.copy(q);b.matrixAutoUpdate=false;
       if(o.isInstancedMesh&&o.instanceColor){const col=new THREE.Color();o.getColorAt(i,col);if(!Array.isArray(m)){b.material=m.clone();b.material.color.multiply(col)}}
-      out.add(b);stats.instances++;
+      tiles.get(tileKey).push(b);stats.instances++;
+      stats.triangles+=(g.index?g.index.count:g.attributes.position.count)/3;
     }
-    stats.sourceMeshes++;stats.triangles+=(g.index?g.index.count:g.attributes.position.count)/3*n;
+    stats.sourceMeshes++;
   }
   for(const root of scene.children)if(rootsAllowed.has(root.name))root.traverseVisible(o=>{if(o.isMesh)exportMesh(o)});
   if(stats.sourceMeshes<10||stats.triangles<1000)throw Error('Insufficient original city meshes: '+JSON.stringify(stats));
-  const binary=await new GLTFExporter().parseAsync(out,{binary:true,onlyVisible:true,maxTextureSize:1024});
+  // Export bounded batches of actual source meshes. No replacement geometry.
+  async function saveBatch(items){
+    const out=new THREE.Scene();
+    for(const mesh of items)out.add(mesh);
+    const binary=await new GLTFExporter().parseAsync(out,{binary:true,onlyVisible:true,maxTextureSize:1024});
+    if(binary.byteLength>96*1024*1024){
+      if(items.length===1)throw Error('One source mesh exceeds the native batch limit');
+      const half=Math.floor(items.length/2);
+      await saveBatch(items.slice(0,half));await saveBatch(items.slice(half));return;
+    }
+    const num=String(outputFiles.length).padStart(4,'0');
+    await fetch('/native-city-'+num+'.glb',{method:'POST',body:binary}).then(r=>{if(!r.ok)throw Error('City batch upload '+r.status)});
+    outputFiles.push('city-'+num+'.glb');
+    console.log('NATIVE_TILE_EXPORTED',num,items.length,binary.byteLength);
+    out.clear();
+  }
+  for(const [key,items] of tiles){
+    let batch=[], bytes=0, seen=new Set();
+    for(const mesh of items){
+      const g=mesh.geometry;
+      let size=0;
+      if(!seen.has(g)){
+        for(const a of Object.values(g.attributes))size+=a.array?.byteLength||0;
+        size+=g.index?.array?.byteLength||0;
+      }
+      if(batch.length&&(batch.length>=512||bytes+size>32*1024*1024)){
+        await saveBatch(batch);batch=[];bytes=0;seen=new Set();
+        size=Object.values(g.attributes).reduce((n,a)=>n+(a.array?.byteLength||0),g.index?.array?.byteLength||0);
+      }
+      batch.push(mesh);seen.add(g);bytes+=size;
+    }
+    if(batch.length)await saveBatch(batch);
+    console.log('NATIVE_TILE_COMPLETE',key);
+  }
+  if(!outputFiles.length)throw Error('No city tiles written');
   const car=buildCarModel('sedan',{hero:true,paint:0x305d77}).root;
   car.updateMatrixWorld(true);
   car.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(m=>material(m,o.geometry)):material(o.material,o.geometry);}});
   const carBinary=await new GLTFExporter().parseAsync(car,{binary:true,onlyVisible:true,maxTextureSize:1024});
   await fetch('/native-car.glb',{method:'POST',body:carBinary}).then(r=>{if(!r.ok)throw Error('Car export failed '+r.status)});
-  const result={stats,center:{x:center.x,z:center.z},spawnY:world.groundAt(center.x,center.z,999)};
-  await fetch('/native-export.glb',{method:'POST',body:binary}).then(r=>{if(!r.ok)throw Error('GLB write failed '+r.status)});
+  const result={stats,files:outputFiles,radius,center:{x:center.x,z:center.z},spawnY:world.groundAt(center.x,center.z,999),spawnYaw:center.yaw||0};
   await fetch('/native-export.json',{method:'POST',body:JSON.stringify(result)}).then(r=>{if(!r.ok)throw Error('metadata write failed')});
   return result;
 }
