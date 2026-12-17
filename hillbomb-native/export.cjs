@@ -3,7 +3,8 @@ const {chromium}=require('playwright');
  const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox','--disable-dev-shm-usage']});
  try{
   const c=await browser.newContext({viewport:{width:900,height:430},deviceScaleFactor:1});
-  await c.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+  // Do not intercept local GLB POSTs: Playwright serializes intercepted bodies.
+  await c.route(/^https?:\/\/(?!127\.0\.0\.1:8190(?:\/|$))/,r=>r.abort());
   const page=await c.newPage();
   page.on('pageerror',e=>console.log('SOURCE_ERROR',String(e)));
   page.on('console',m=>{if(/native|export|real SF ready/i.test(m.text()))console.log(m.text().slice(0,1000))});
