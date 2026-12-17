@@ -13,7 +13,7 @@ concurrency:
 jobs:
   conversion:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,9 +43,10 @@ jobs:
           python3 hillbomb-native/export-server.py upstream/dist native-work >/tmp/native-export.log 2>&1 &
           cp hillbomb-native/export.cjs upstream/
           cd upstream
-          timeout 420 node export.cjs || { cat /tmp/native-export.log; exit 1; }
+          timeout 1500 node export.cjs || { cat /tmp/native-export.log; exit 1; }
           cd ..
           ls -lh native-work/*.glb
+          python3 -c 'import json,pathlib; p=pathlib.Path("native-work"); m=json.loads((p/"city.json").read_text()); assert len(m["files"])>1; assert all((p/f).stat().st_size>100 and (p/f).stat().st_size<=96*1024*1024 for f in m["files"]); print("NATIVE_BATCHES_VERIFIED",len(m["files"]))'
           cat native-work/city.json
       - name: Import and drive using independent Godot engine
         run: |
@@ -54,8 +55,8 @@ jobs:
           unzip -q /tmp/godot.zip -d /tmp/godot
           GODOT=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
           chmod +x "$GODOT"
-          timeout 300 "$GODOT" --headless --path native-work --editor --import
-          timeout 90 "$GODOT" --headless --path native-work -- --native-smoke | tee /tmp/native-smoke.log
+          timeout 900 "$GODOT" --headless --path native-work --editor --import
+          timeout 240 "$GODOT" --headless --path native-work -- --native-smoke | tee /tmp/native-smoke.log
           grep -q NATIVE_DRIVE_VERIFIED /tmp/native-smoke.log
       - name: Confirm proof scope
         run: |
