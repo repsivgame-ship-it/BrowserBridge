@@ -1,6 +1,7 @@
 // Build-time extraction from the original HILLBOMB scene, never used on Android.
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { buildCarModel } from './vehicle/models.js';
 const isStandard=m=>m?.isMeshStandardMaterial||m?.isMeshBasicMaterial||m?.isMeshPhysicalMaterial;
 const rootsAllowed=new Set(['terrain2','city','buildings','landmarks','props']);
 export async function exportOriginalDistrict(scene,world,options={}){
@@ -48,6 +49,11 @@ export async function exportOriginalDistrict(scene,world,options={}){
   for(const root of scene.children)if(rootsAllowed.has(root.name))root.traverseVisible(o=>{if(o.isMesh)exportMesh(o)});
   if(stats.sourceMeshes<10||stats.triangles<1000)throw Error('Insufficient original city meshes: '+JSON.stringify(stats));
   const binary=await new GLTFExporter().parseAsync(out,{binary:true,onlyVisible:true,maxTextureSize:1024});
+  const car=buildCarModel('sedan',{hero:true,paint:0x305d77}).root;
+  car.updateMatrixWorld(true);
+  car.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(m=>material(m,o.geometry)):material(o.material,o.geometry);}});
+  const carBinary=await new GLTFExporter().parseAsync(car,{binary:true,onlyVisible:true,maxTextureSize:1024});
+  await fetch('/native-car.glb',{method:'POST',body:carBinary}).then(r=>{if(!r.ok)throw Error('Car export failed '+r.status)});
   const result={stats,center:{x:center.x,z:center.z},spawnY:world.groundAt(center.x,center.z,999)};
   await fetch('/native-export.glb',{method:'POST',body:binary}).then(r=>{if(!r.ok)throw Error('GLB write failed '+r.status)});
   await fetch('/native-export.json',{method:'POST',body:JSON.stringify(result)}).then(r=>{if(!r.ok)throw Error('metadata write failed')});
