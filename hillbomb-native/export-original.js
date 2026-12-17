@@ -30,11 +30,29 @@ export async function exportOriginalDistrict(scene,world,options={}){
     if(m.emissive)p.emissive.copy(m.emissive);
     materialCache.set(m,p);return p;
   }
+  // Godot 4.4 cannot import KHR_mesh_quantization. Decode source attributes
+  // to their equivalent float values before glTF serialization, preserving
+  // vertex positions, UVs, colors and normals without changing geometry.
+  function portableGeometry(g){
+    for(const key of ['position','normal','tangent','uv','uv1','color']){
+      const a=g.getAttribute(key);if(!a)continue;
+      if(a.array instanceof Float32Array&&!a.normalized&&!a.isInterleavedBufferAttribute)continue;
+      const data=new Float32Array(a.count*a.itemSize);
+      for(let i=0;i<a.count;i++){
+        for(let k=0;k<a.itemSize;k++){
+          data[i*a.itemSize+k]=a.getComponent?a.getComponent(i,k):[a.getX(i),a.itemSize>1?a.getY(i):0,a.itemSize>2?a.getZ(i):0,a.itemSize>3?a.getW(i):0][k];
+        }
+      }
+      g.setAttribute(key,new THREE.BufferAttribute(data,a.itemSize,false));
+    }
+    return g;
+  }
   function exportMesh(o){
     const g=o.geometry;if(!g?.attributes.position?.array?.length)return;
     try{bounds.setFromObject(o);if(!bounds.intersectsBox(area))return}catch{return}
     const clone=g.clone();
     for(const key of Object.keys(clone.attributes))if(!['position','normal','tangent','uv','uv1','color'].includes(key))clone.deleteAttribute(key);
+    portableGeometry(clone);
     if(!clone.attributes.normal)clone.computeVertexNormals();
     const m=Array.isArray(o.material)?o.material.map(x=>material(x,clone)):material(o.material,clone);
     const n=o.isInstancedMesh?o.count:1;
@@ -95,7 +113,7 @@ export async function exportOriginalDistrict(scene,world,options={}){
   if(!outputFiles.length)throw Error('No city tiles written');
   const car=buildCarModel('sedan',{hero:true,paint:0x305d77}).root;
   car.updateMatrixWorld(true);
-  car.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(m=>material(m,o.geometry)):material(o.material,o.geometry);}});
+  car.traverse(o=>{if(o.isMesh){o.geometry=portableGeometry(o.geometry.clone());o.material=Array.isArray(o.material)?o.material.map(m=>material(m,o.geometry)):material(o.material,o.geometry);}});
   const carBinary=await new GLTFExporter().parseAsync(car,{binary:true,onlyVisible:true,maxTextureSize:1024});
   await fetch('/native-car.glb',{method:'POST',body:carBinary}).then(r=>{if(!r.ok)throw Error('Car export failed '+r.status)});
   const result={stats,files:outputFiles,radius,center:{x:center.x,z:center.z},spawnY:world.groundAt(center.x,center.z,999),spawnYaw:center.yaw||0};
