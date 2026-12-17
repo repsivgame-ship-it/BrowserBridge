@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
-import sys
+import sys,re
 root=Path(sys.argv[1]).resolve()
 out=Path(sys.argv[2]).resolve()
 out.mkdir(parents=True,exist_ok=True)
@@ -9,6 +9,8 @@ class Handler(SimpleHTTPRequestHandler):
  def __init__(self,*args,**kw):super().__init__(*args,directory=str(root),**kw)
  def do_POST(self):
   names={"/native-export.glb":"city.glb","/native-export.json":"city.json","/native-car.glb":"car.glb"}
+  match=re.fullmatch(r'/native-city-(\d{4})\.glb',self.path)
+  if match:names[self.path]='city-'+match.group(1)+'.glb'
   if self.path not in names:
    self.send_error(404);return
   try:n=int(self.headers.get("Content-Length","0"))
