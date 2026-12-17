@@ -1,0 +1,63 @@
+name: HILLBOMB native engine conversion proof
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/hillbomb-native-proof.yml'
+      - 'hillbomb-native/**'
+permissions:
+  contents: read
+concurrency:
+  group: hillbomb-native-proof
+  cancel-in-progress: true
+jobs:
+  conversion:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch and prepare original source in temporary workspace
+        run: |
+          set -euxo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/Aarymanv/hillbomb-sf.git
+          git -C upstream fetch --depth 1 origin 937d362243a56fd7aed001e36dc5051e1959a04d
+          git -C upstream checkout --detach FETCH_HEAD
+          python3 hillbomb-v2/prepare.py upstream
+          python3 hillbomb-native/prepare.py upstream
+          cd upstream
+          npm ci --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund playwright@1.57.0
+          npm run build
+          npx playwright install chromium
+      - name: Extract original geometry and original car without publishing content
+        run: |
+          set -euxo pipefail
+          mkdir -p native-work
+          cp -r hillbomb-native/godot/. native-work/
+          python3 hillbomb-native/export-server.py upstream/dist native-work >/tmp/native-export.log 2>&1 &
+          cp hillbomb-native/export.cjs upstream/
+          cd upstream
+          timeout 420 node export.cjs || { cat /tmp/native-export.log; exit 1; }
+          cd ..
+          ls -lh native-work/*.glb
+          cat native-work/city.json
+      - name: Import and drive using independent Godot engine
+        run: |
+          set -euxo pipefail
+          curl -fL --retry 2 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          GODOT=/tmp/godot/Godot_v4.4.1-stable_linux.x86_64
+          chmod +x "$GODOT"
+          timeout 300 "$GODOT" --headless --path native-work --editor --import
+          timeout 90 "$GODOT" --headless --path native-work -- --native-smoke | tee /tmp/native-smoke.log
+          grep -q NATIVE_DRIVE_VERIFIED /tmp/native-smoke.log
+      - name: Confirm proof scope
+        run: |
+          echo "This is a district-level conversion test, not the full game."
+          echo "No proprietary game content or APK is uploaded."
