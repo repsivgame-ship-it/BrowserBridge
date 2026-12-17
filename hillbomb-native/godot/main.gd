@@ -18,15 +18,25 @@ func _ready() -> void:
 		push_error("Missing original city metadata")
 		get_tree().quit(2)
 		return
-	var city_resource = load("res://city.glb")
 	var car_resource = load("res://car.glb")
-	if not city_resource is PackedScene or not car_resource is PackedScene:
+	if not car_resource is PackedScene or not meta.get("files", []) is Array or meta.get("files", []).is_empty():
 		push_error("Original GLB scene imports missing")
 		get_tree().quit(3)
 		return
-	var city = city_resource.instantiate()
+	var city := Node3D.new()
+	city.name = "OriginalCityTiles"
 	add_child(city)
-	var count := _add_city_collision(city)
+	var count := 0
+	for file in meta["files"]:
+		var tile_resource = load("res://" + str(file))
+		if not tile_resource is PackedScene:
+			push_error("Failed original city tile: " + str(file))
+			get_tree().quit(3)
+			return
+		var tile = tile_resource.instantiate()
+		city.add_child(tile)
+		count += _add_city_collision(tile)
+		print("NATIVE_TILE_IMPORTED ", file)
 	if count < 10:
 		push_error("Insufficient original city mesh count")
 		get_tree().quit(4)
@@ -58,6 +68,7 @@ func _ready() -> void:
 	add_child(vehicle)
 	spawn = Vector3(0, float(meta["spawnY"])+1.2, 0)
 	vehicle.position = spawn
+	vehicle.rotation.y = float(meta.get("spawnYaw", 0.0))
 	follow_camera = Camera3D.new()
 	follow_camera.fov = 70
 	follow_camera.far = 1500
