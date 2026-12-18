@@ -1,22 +1,19 @@
 {
-  "id": "christmas-film-assets",
+  "id": "christmas-film-download-options",
   "steps": [
     {
       "action": "open",
       "url": "https://quaternius.com/packs/universalbasecharacters.html"
     },
     {
-      "action": "links"
-    },
-    {
-      "action": "new_tab"
-    },
-    {
-      "action": "open",
-      "url": "https://quaternius.com/packs/universalanimationlibrary.html"
+      "action": "click",
+      "selector": "#button1"
     },
     {
       "action": "links"
+    },
+    {
+      "action": "snapshot"
     }
   ]
 }
