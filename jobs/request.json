@@ -1,17 +1,22 @@
 {
-  "id": "google-signup-visible-page-check",
-  "browser_mode": "visible",
+  "id": "christmas-film-assets",
   "steps": [
     {
       "action": "open",
-      "url": "https://accounts.google.com/signup"
+      "url": "https://quaternius.com/packs/universalbasecharacters.html"
     },
     {
-      "action": "wait",
-      "ms": 2500
+      "action": "links"
     },
     {
-      "action": "snapshot"
+      "action": "new_tab"
+    },
+    {
+      "action": "open",
+      "url": "https://quaternius.com/packs/universalanimationlibrary.html"
+    },
+    {
+      "action": "links"
     }
   ]
 }
